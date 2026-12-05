@@ -372,8 +372,12 @@ async def fetch_owned_skin_level_ids(
 async def get_inventory(owned_ids: frozenset[str]) -> InventoryResponse:
     """Resolve owned skin level UUIDs into unique owned skins."""
     skins: dict[str, OwnedSkin] = {}
+    owned_levels: dict[str, list[int]] = {}
     for level_id in owned_ids:
         skin = await get_skin_ensured(level_id)
+        if skin and skin.get("contentTierUuid"):
+            ids = [lv["uuid"].lower() for lv in skin.get("levels") or []]
+            owned_levels.setdefault(skin.get("displayName", "?"), []).append(ids.index(level_id) + 1 if level_id in ids else 0)
         if not skin or skin["uuid"] in skins:
             continue
         tier_uuid = skin.get("contentTierUuid", "")
@@ -401,6 +405,7 @@ async def get_inventory(owned_ids: frozenset[str]) -> InventoryResponse:
                 for index, level in enumerate(skin.get("levels") or [], start=1)
             ],
         )
+    logger.info("inventory debug (skin: owned level numbers, 0 = chroma/variant id): %s", owned_levels)
     owned = sorted(skins.values(), key=lambda s: s.name.lower())
     weapons = sorted({s.weapon for s in owned if s.weapon}, key=weapon_rank)
     return InventoryResponse(skins=owned, weapons=weapons)
