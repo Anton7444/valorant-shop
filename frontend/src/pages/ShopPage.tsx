@@ -40,19 +40,25 @@ export default function ShopPage() {
         api.getNightMarket().catch(() => null),
       ]);
 
+      // "Already flipped" is remembered on this device and, for Google accounts, on the server, so
+      // another device opens the same store already revealed.
+      const seen = state.account?.seen;
       const storeKey = dailyRes.offers.map((offer) => offer.uuid).sort().join(',');
       const seenKey = `${STORE_SEEN_KEY}:${puuid}`;
-      const lastSeenKey = localStorage.getItem(seenKey);
-      setIsNewStore(storeKey !== lastSeenKey);
-      if (storeKey) {
-        localStorage.setItem(seenKey, storeKey);
-      }
+      setIsNewStore(storeKey !== localStorage.getItem(seenKey) && storeKey !== seen?.store);
+      if (storeKey) localStorage.setItem(seenKey, storeKey);
 
       const nightKey = (nightRes?.offers ?? []).map((offer) => offer.uuid).sort().join(',');
       const nightSeenKey = `${NIGHT_SEEN_KEY}:${puuid}`;
-      setIsNewNight(nightKey !== localStorage.getItem(nightSeenKey));
-      if (nightKey) {
-        localStorage.setItem(nightSeenKey, nightKey);
+      setIsNewNight(nightKey !== localStorage.getItem(nightSeenKey) && nightKey !== seen?.night);
+      if (nightKey) localStorage.setItem(nightSeenKey, nightKey);
+
+      if (state.account) {
+        const patch = {
+          ...(storeKey && storeKey !== seen?.store ? { store: storeKey } : {}),
+          ...(nightKey && nightKey !== seen?.night ? { night: nightKey } : {}),
+        };
+        if (Object.keys(patch).length) api.putSeen(patch).catch(() => {});
       }
 
       setOffers(dailyRes.offers);
@@ -72,7 +78,7 @@ export default function ShopPage() {
     } finally {
       setLoading(false);
     }
-  }, [dispatch, navigate, puuid]);
+  }, [dispatch, navigate, puuid, state.account]);
 
   useEffect(() => {
     fetchStoreData();
