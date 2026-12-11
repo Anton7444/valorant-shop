@@ -18,6 +18,8 @@ from app.config import settings
 logger = logging.getLogger(__name__)
 
 DEFAULT_SETTINGS = {"video_via_server": False, "metal_cards": True}
+MATCHES_KEPT = 300  # remembered matches per player
+MATCHES_MAX_AGE_DAYS = 60
 _TOUCH_EVERY = 600.0  # seconds between "last used" writes
 
 
@@ -124,6 +126,10 @@ class AccountStore:
               k TEXT PRIMARY KEY, sub TEXT NOT NULL, created REAL NOT NULL, last_used REAL NOT NULL
             );
             CREATE INDEX IF NOT EXISTS devices_sub ON devices(sub);
+            CREATE TABLE IF NOT EXISTS matches (
+              puuid TEXT NOT NULL, match_id TEXT NOT NULL, started REAL NOT NULL, stored REAL NOT NULL,
+              data BLOB NOT NULL, PRIMARY KEY (puuid, match_id)
+            );
             """
         )
         cols = {r["name"] for r in self._db.execute("PRAGMA table_info(accounts)")}
@@ -253,6 +259,42 @@ class AccountStore:
         with self._lock:
             return [r["sub"] for r in self._db.execute("SELECT sub FROM accounts WHERE riot_state='linked'")]
 
+    # -- remembered match summaries (a finished match never changes, so it is fetched from Riot once) ----
+
+    def get_matches(self, puuid: str, match_ids: list[str]) -> dict[str, str]:
+        """match id -> stored summary JSON, for those of `match_ids` already remembered."""
+        if not match_ids:
+            return {}
+        marks = ",".join("?" * len(match_ids))
+        with self._lock:
+            rows = self._db.execute(
+                f"SELECT match_id, data FROM matches WHERE puuid=? AND match_id IN ({marks})", (puuid, *match_ids)
+            ).fetchall()
+        out: dict[str, str] = {}
+        for r in rows:
+            try:
+                out[r["match_id"]] = self._f.decrypt(r["data"]).decode()
+            except Exception:  # noqa: BLE001
+                logger.warning("unreadable stored match")
+        return out
+
+    def put_matches(self, puuid: str, items: list[tuple[str, float, str]]) -> None:
+        """items: (match id, start time in ms, summary JSON)."""
+        now = time.time()
+        with self._lock:
+            for match_id, started_ms, data in items:
+                self._db.execute(
+                    "INSERT OR REPLACE INTO matches (puuid, match_id, started, stored, data) VALUES (?,?,?,?,?)",
+                    (puuid, match_id, started_ms, now, self._f.encrypt(data.encode())),
+                )
+            # keep only the newest MATCHES_KEPT per player
+            self._db.execute(
+                "DELETE FROM matches WHERE puuid=? AND match_id NOT IN "
+                "(SELECT match_id FROM matches WHERE puuid=? ORDER BY started DESC LIMIT ?)",
+                (puuid, puuid, MATCHES_KEPT),
+            )
+            self._db.commit()
+
     def purge(self) -> None:
         now = time.time()
         with self._lock:
@@ -262,6 +304,7 @@ class AccountStore:
                 "WHERE riot_state!='none' AND last_seen < ?",
                 (now - settings.RIOT_IDLE_DAYS * 86400,),
             )
+            self._db.execute("DELETE FROM matches WHERE stored < ?", (now - MATCHES_MAX_AGE_DAYS * 86400,))
             self._db.commit()
 
 
