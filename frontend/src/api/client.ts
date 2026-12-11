@@ -118,6 +118,11 @@ export async function logoutToken(token: string): Promise<void> {
   await fetch(`${BASE_URL}/api/auth/logout`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
 }
 
+/** Tell the server which store / night market this account has already flipped. */
+export function putSeen(seen: { store?: string; night?: string }): Promise<unknown> {
+  return request('/api/account/seen', { method: 'PUT', body: JSON.stringify(seen) });
+}
+
 export function getBackendVersion(): Promise<{ commit: string | null; date: string | null; subject: string | null }> {
   return request('/api/version');
 }
