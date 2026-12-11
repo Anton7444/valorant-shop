@@ -3,6 +3,7 @@ import logging
 
 import httpx
 
+from app.accounts import accounts
 from app.models.auth import SessionData
 from app.models.profile import (
     AgentInfo,
@@ -20,6 +21,8 @@ logger = logging.getLogger(__name__)
 
 MATCH_COUNT = 20  # matches in the first profile load
 MATCH_PAGE = 10  # matches per "load more"
+# Bump when MatchSummary changes shape so remembered matches are re-read from Riot.
+MATCH_CACHE_VERSION = "v1"
 
 
 def _pd(session: SessionData) -> str:
@@ -311,32 +314,51 @@ async def _fetch_matches(
             f"{_pd(session)}/match-history/v1/history/{session.puuid}?startIndex={start}&endIndex={start + count}",
         )
         match_ids = [m["MatchID"] for m in history.get("History", [])][:count]
+        # A finished match never changes: use the stored summaries and only ask Riot for new ones.
+        stored = {
+            k.removeprefix(f"{MATCH_CACHE_VERSION}:"): v
+            for k, v in accounts.get_matches(session.puuid, [f"{MATCH_CACHE_VERSION}:{m}" for m in match_ids]).items()
+        }
+        matches: list[MatchSummary] = []
+        for mid, blob in stored.items():
+            try:
+                matches.append(MatchSummary.model_validate_json(blob))
+            except ValueError:
+                logger.warning("Stored match could not be read")
+                stored.pop(mid, None)
+        fresh_ids = [mid for mid in match_ids if mid not in stored]
         results = await asyncio.gather(
-            *(_get_json(client, session, f"{_pd(session)}/match-details/v1/matches/{mid}") for mid in match_ids),
+            *(_get_json(client, session, f"{_pd(session)}/match-details/v1/matches/{mid}") for mid in fresh_ids),
             return_exceptions=True,
         )
-        matches: list[MatchSummary] = []
+        fresh: list[MatchSummary] = []
         for result in results:
             if isinstance(result, Exception):
                 logger.warning("Match details failed: %s", result)
                 continue
             match = _parse_match(result, session.puuid)
             if match:
-                matches.append(match)
+                fresh.append(match)
 
         # Match details only carry names for some players (privacy settings), so
         # fill the gaps from the name service. If that fails, rows stay "Hidden".
-        missing = [p.puuid for m in matches for p in m.players if not p.game_name]
+        missing = [p.puuid for m in fresh for p in m.players if not p.game_name]
+        names_ok = True
         if missing:
             try:
                 names = await _lookup_names(client, session, missing)
             except (httpx.HTTPStatusError, httpx.RequestError) as exc:
                 logger.warning("Name lookup failed: %s", exc)
-                names = {}
-            for m in matches:
+                names, names_ok = {}, False
+            for m in fresh:
                 for p in m.players:
                     if not p.game_name and p.puuid in names:
                         p.game_name, p.tag_line = names[p.puuid]
+        matches.extend(fresh)
+        if names_ok and fresh:  # without names the rows would be stored as "Hidden" for good
+            accounts.put_matches(
+                session.puuid, [(f"{MATCH_CACHE_VERSION}:{m.match_id}", float(m.started_at), m.model_dump_json()) for m in fresh]
+            )
     has_more = len(match_ids) >= count
     return sorted(matches, key=lambda m: m.started_at, reverse=True), has_more
 
