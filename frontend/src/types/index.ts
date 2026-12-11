@@ -12,6 +12,7 @@ export interface AccountInfo {
   picture?: string | null;
   riot: { state: 'none' | 'linked' | 'expired'; puuid: string | null };
   settings: AccountSettings;
+  seen?: { store?: string; night?: string };
 }
 
 export interface SessionResponse {
