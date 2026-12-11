@@ -27,6 +27,11 @@ class SettingsBody(BaseModel):
     metal_cards: bool | None = None
 
 
+class SeenBody(BaseModel):
+    store: str | None = Field(default=None, max_length=2000)
+    night: str | None = Field(default=None, max_length=2000)
+
+
 def summary(sub: str) -> dict:
     a = accounts.get(sub)
     if a is None:
@@ -37,6 +42,7 @@ def summary(sub: str) -> dict:
         "picture": a["picture"] or None,
         "riot": {"state": a["riot_state"], "puuid": a["puuid"]},  # state: none | linked | expired
         "settings": a["settings"],
+        "seen": a["seen"],
     }
 
 
@@ -117,6 +123,13 @@ async def put_settings(body: SettingsBody, request: Request) -> dict:
     _, sub = _current(request)
     accounts.set_settings(sub, body.model_dump(exclude_none=True))
     return summary(sub)
+
+
+@router.put("/account/seen")
+async def put_seen(body: SeenBody, request: Request) -> dict:
+    """Which daily store / night market was already flipped, so another device does not flip it again."""
+    _, sub = _current(request)
+    return {"seen": accounts.set_seen(sub, body.model_dump(exclude_none=True))}
 
 
 @router.post("/account/delete")

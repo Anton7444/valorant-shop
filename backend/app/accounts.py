@@ -134,6 +134,8 @@ class AccountStore:
             """
         )
         cols = {r["name"] for r in self._db.execute("PRAGMA table_info(accounts)")}
+        if "seen" not in cols:
+            self._db.execute("ALTER TABLE accounts ADD COLUMN seen TEXT NOT NULL DEFAULT '{}'")
         if "picture" not in cols:
             self._db.execute("ALTER TABLE accounts ADD COLUMN picture TEXT NOT NULL DEFAULT ''")
         self._db.commit()
@@ -166,14 +168,14 @@ class AccountStore:
     def get(self, sub: str) -> dict | None:
         with self._lock:
             r = self._db.execute(
-                "SELECT sub,email,name,picture,created,settings,riot_state,riot_puuid FROM accounts WHERE sub=?", (sub,)
+                "SELECT sub,email,name,picture,created,settings,seen,riot_state,riot_puuid FROM accounts WHERE sub=?", (sub,)
             ).fetchone()
         if not r:
             return None
         s = {**DEFAULT_SETTINGS, **json.loads(r["settings"] or "{}")}
         return {
             "sub": r["sub"], "email": r["email"], "name": r["name"], "picture": r["picture"], "created": r["created"],
-            "settings": s, "riot_state": r["riot_state"], "puuid": r["riot_puuid"],
+            "settings": s, "seen": json.loads(r["seen"] or "{}"), "riot_state": r["riot_state"], "puuid": r["riot_puuid"],
         }
 
     def delete_account(self, sub: str) -> None:
@@ -189,6 +191,18 @@ class AccountStore:
                 cur[k] = patch[k]
         with self._lock:
             self._db.execute("UPDATE accounts SET settings=? WHERE sub=?", (json.dumps(cur), sub))
+            self._db.commit()
+        return cur
+
+    def set_seen(self, sub: str, patch: dict[str, str]) -> dict:
+        """Remember which store / night market this account has already flipped, for every device."""
+        cur = (self.get(sub) or {}).get("seen", {})
+        for k in ("store", "night"):
+            v = patch.get(k)
+            if isinstance(v, str) and 0 < len(v) <= 2000:
+                cur[k] = v
+        with self._lock:
+            self._db.execute("UPDATE accounts SET seen=? WHERE sub=?", (json.dumps(cur), sub))
             self._db.commit()
         return cur
 
