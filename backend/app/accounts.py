@@ -126,6 +126,7 @@ class AccountStore:
               k TEXT PRIMARY KEY, sub TEXT NOT NULL, created REAL NOT NULL, last_used REAL NOT NULL
             );
             CREATE INDEX IF NOT EXISTS devices_sub ON devices(sub);
+            CREATE TABLE IF NOT EXISTS match_index (puuid TEXT PRIMARY KEY, done REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS matches (
               puuid TEXT NOT NULL, match_id TEXT NOT NULL, started REAL NOT NULL, stored REAL NOT NULL,
               data BLOB NOT NULL, PRIMARY KEY (puuid, match_id)
@@ -295,6 +296,16 @@ class AccountStore:
             )
             self._db.commit()
 
+    def is_indexed(self, puuid: str) -> bool:
+        """Whether this player's whole history has been walked once (see profile.index_matches)."""
+        with self._lock:
+            return self._db.execute("SELECT 1 FROM match_index WHERE puuid=?", (puuid,)).fetchone() is not None
+
+    def mark_indexed(self, puuid: str) -> None:
+        with self._lock:
+            self._db.execute("INSERT OR REPLACE INTO match_index (puuid, done) VALUES (?,?)", (puuid, time.time()))
+            self._db.commit()
+
     def purge(self) -> None:
         now = time.time()
         with self._lock:
@@ -305,6 +316,7 @@ class AccountStore:
                 (now - settings.RIOT_IDLE_DAYS * 86400,),
             )
             self._db.execute("DELETE FROM matches WHERE stored < ?", (now - MATCHES_MAX_AGE_DAYS * 86400,))
+            self._db.execute("DELETE FROM match_index WHERE done < ?", (now - MATCHES_MAX_AGE_DAYS * 86400,))
             self._db.commit()
 
 
