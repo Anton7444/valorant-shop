@@ -12,7 +12,7 @@ from fastapi import HTTPException
 from app.accounts import accounts
 from app.config import settings
 from app.models.auth import SessionData
-from app.services import riot_auth, riot_refresh
+from app.services import profile, riot_auth, riot_refresh
 
 logger = logging.getLogger(__name__)
 
@@ -92,5 +92,9 @@ async def keepalive_loop() -> None:
         for sub in accounts.linked_subs():
             async with _locks.setdefault(sub, asyncio.Lock()):
                 await _renew(sub)
+            try:  # keep the remembered match history current even when nobody opens the profile
+                await profile.index_in_background(await session_for(sub))
+            except Exception:  # noqa: BLE001
+                pass
             await asyncio.sleep(3)
         await asyncio.sleep(settings.KEEPALIVE_HOURS * 3600)

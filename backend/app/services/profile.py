@@ -1,9 +1,10 @@
 import asyncio
 import logging
+import time
 
 import httpx
 
-from app.accounts import accounts
+from app.accounts import MATCHES_KEPT, accounts
 from app.models.auth import SessionData
 from app.models.profile import (
     AgentInfo,
@@ -303,64 +304,132 @@ def _parse_match(details: dict, puuid: str) -> MatchSummary | None:
     )
 
 
+async def _history_ids(client: httpx.AsyncClient, session: SessionData, start: int, count: int) -> list[str]:
+    history = await _get_json(
+        client,
+        session,
+        f"{_pd(session)}/match-history/v1/history/{session.puuid}?startIndex={start}&endIndex={start + count}",
+    )
+    return [m["MatchID"] for m in history.get("History", [])][:count]
+
+
+def _stored_matches(puuid: str, match_ids: list[str]) -> dict[str, MatchSummary]:
+    found: dict[str, MatchSummary] = {}
+    raw = accounts.get_matches(puuid, [f"{MATCH_CACHE_VERSION}:{m}" for m in match_ids])
+    for key, blob in raw.items():
+        try:
+            found[key.removeprefix(f"{MATCH_CACHE_VERSION}:")] = MatchSummary.model_validate_json(blob)
+        except ValueError:
+            logger.warning("Stored match could not be read")
+    return found
+
+
+async def _load_matches(
+    client: httpx.AsyncClient, session: SessionData, match_ids: list[str], concurrency: int = 20
+) -> list[MatchSummary]:
+    """Summaries for these matches: the remembered ones, plus the rest fetched from Riot and remembered."""
+    # A finished match never changes: use the stored summaries and only ask Riot for new ones.
+    matches = _stored_matches(session.puuid, match_ids)
+    fresh_ids = [mid for mid in match_ids if mid not in matches]
+    gate = asyncio.Semaphore(concurrency)
+
+    async def details(mid: str) -> dict:
+        async with gate:
+            return await _get_json(client, session, f"{_pd(session)}/match-details/v1/matches/{mid}")
+
+    results = await asyncio.gather(*(details(mid) for mid in fresh_ids), return_exceptions=True)
+    fresh: list[MatchSummary] = []
+    for result in results:
+        if isinstance(result, Exception):
+            logger.warning("Match details failed: %s", result)
+            continue
+        match = _parse_match(result, session.puuid)
+        if match:
+            fresh.append(match)
+
+    # Match details only carry names for some players (privacy settings), so
+    # fill the gaps from the name service. If that fails, rows stay "Hidden".
+    missing = [p.puuid for m in fresh for p in m.players if not p.game_name]
+    names_ok = True
+    if missing:
+        try:
+            names = await _lookup_names(client, session, missing)
+        except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+            logger.warning("Name lookup failed: %s", exc)
+            names, names_ok = {}, False
+        for m in fresh:
+            for p in m.players:
+                if not p.game_name and p.puuid in names:
+                    p.game_name, p.tag_line = names[p.puuid]
+    if names_ok and fresh:  # without names the rows would be stored as "Hidden" for good
+        accounts.put_matches(
+            session.puuid, [(f"{MATCH_CACHE_VERSION}:{m.match_id}", float(m.started_at), m.model_dump_json()) for m in fresh]
+        )
+    return list(matches.values()) + fresh
+
+
 async def _fetch_matches(
     session: SessionData, start: int = 0, count: int = MATCH_COUNT
 ) -> tuple[list[MatchSummary], bool]:
     """Matches [start, start+count) of the player's history, and whether more may exist."""
     async with httpx.AsyncClient(timeout=30.0) as client:
-        history = await _get_json(
-            client,
-            session,
-            f"{_pd(session)}/match-history/v1/history/{session.puuid}?startIndex={start}&endIndex={start + count}",
-        )
-        match_ids = [m["MatchID"] for m in history.get("History", [])][:count]
-        # A finished match never changes: use the stored summaries and only ask Riot for new ones.
-        stored = {
-            k.removeprefix(f"{MATCH_CACHE_VERSION}:"): v
-            for k, v in accounts.get_matches(session.puuid, [f"{MATCH_CACHE_VERSION}:{m}" for m in match_ids]).items()
-        }
-        matches: list[MatchSummary] = []
-        for mid, blob in stored.items():
-            try:
-                matches.append(MatchSummary.model_validate_json(blob))
-            except ValueError:
-                logger.warning("Stored match could not be read")
-                stored.pop(mid, None)
-        fresh_ids = [mid for mid in match_ids if mid not in stored]
-        results = await asyncio.gather(
-            *(_get_json(client, session, f"{_pd(session)}/match-details/v1/matches/{mid}") for mid in fresh_ids),
-            return_exceptions=True,
-        )
-        fresh: list[MatchSummary] = []
-        for result in results:
-            if isinstance(result, Exception):
-                logger.warning("Match details failed: %s", result)
-                continue
-            match = _parse_match(result, session.puuid)
-            if match:
-                fresh.append(match)
-
-        # Match details only carry names for some players (privacy settings), so
-        # fill the gaps from the name service. If that fails, rows stay "Hidden".
-        missing = [p.puuid for m in fresh for p in m.players if not p.game_name]
-        names_ok = True
-        if missing:
-            try:
-                names = await _lookup_names(client, session, missing)
-            except (httpx.HTTPStatusError, httpx.RequestError) as exc:
-                logger.warning("Name lookup failed: %s", exc)
-                names, names_ok = {}, False
-            for m in fresh:
-                for p in m.players:
-                    if not p.game_name and p.puuid in names:
-                        p.game_name, p.tag_line = names[p.puuid]
-        matches.extend(fresh)
-        if names_ok and fresh:  # without names the rows would be stored as "Hidden" for good
-            accounts.put_matches(
-                session.puuid, [(f"{MATCH_CACHE_VERSION}:{m.match_id}", float(m.started_at), m.model_dump_json()) for m in fresh]
-            )
+        match_ids = await _history_ids(client, session, start, count)
+        matches = await _load_matches(client, session, match_ids)
     has_more = len(match_ids) >= count
     return sorted(matches, key=lambda m: m.started_at, reverse=True), has_more
+
+
+# --- background indexing: remember the whole history without waiting for "Load more" ---
+
+INDEX_STEP = 20
+INDEX_COOLDOWN = 600.0  # seconds before the same player is indexed again
+_indexing: dict[str, float] = {}  # puuid -> when its last run started
+_running: set[str] = set()
+_background: set[asyncio.Task] = set()  # keeps running tasks referenced until they finish
+
+
+async def index_matches(session: SessionData) -> int:
+    """Walk the player's match history and remember every match not stored yet (up to MATCHES_KEPT).
+
+    The first run goes through the whole history. After that it stops at the first page that is
+    already entirely remembered, so it only picks up what is new. Returns how many matches were added.
+    """
+    added = 0
+    indexed = accounts.is_indexed(session.puuid)
+    async with httpx.AsyncClient(timeout=30.0) as client:
+        start = 0
+        while start < MATCHES_KEPT:
+            ids = await _history_ids(client, session, start, INDEX_STEP)
+            if not ids:
+                break
+            known = len(_stored_matches(session.puuid, ids))
+            if known < len(ids):
+                added += len(await _load_matches(client, session, ids, concurrency=5)) - known
+            elif indexed:
+                break  # everything from here back was remembered by an earlier run
+            if len(ids) < INDEX_STEP:
+                break
+            start += INDEX_STEP
+            await asyncio.sleep(1.0)  # be gentle with Riot's rate limits
+    accounts.mark_indexed(session.puuid)
+    return added
+
+
+async def index_in_background(session: SessionData) -> None:
+    """Fire-and-forget indexing, at most one run per player at a time and one per INDEX_COOLDOWN."""
+    now = time.monotonic()
+    if session.puuid in _running or now - _indexing.get(session.puuid, -INDEX_COOLDOWN) < INDEX_COOLDOWN:
+        return
+    _running.add(session.puuid)
+    _indexing[session.puuid] = now
+    try:
+        added = await index_matches(session)
+        if added:
+            logger.info("indexed %d new matches for a player", added)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Match indexing stopped: %s", exc)
+    finally:
+        _running.discard(session.puuid)
 
 
 async def get_matches(session: SessionData, start: int) -> MatchesResponse:
@@ -390,6 +459,9 @@ async def get_profile(session: SessionData) -> ProfileResponse:
     def ok(name: str):
         return None if name in failures else results[name]
 
+    if "matches" not in failures:
+        _background.add(task := asyncio.create_task(index_in_background(session)))
+        task.add_done_callback(_background.discard)
     identity = ok("identity") or (None, None)
     return ProfileResponse(
         puuid=session.puuid,
