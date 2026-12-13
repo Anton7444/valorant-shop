@@ -43,12 +43,40 @@ function indexEnglishNames(data: CatalogEntry[]) {
   }, {});
 }
 
+const CACHE_PREFIX = 'localized-names:v1:';
+
+// The localized names come from several valorant-api catalogs fetched in the browser. Remember the
+// last result per language so the page opens already translated instead of showing English until
+// every catalog has downloaded; a fresh copy is fetched in the background and replaces it.
+function readCachedNames(language: ShopLanguage): Record<string, string> {
+  if (language === 'en-US') return {};
+  try {
+    const raw = localStorage.getItem(CACHE_PREFIX + language);
+    return raw ? (JSON.parse(raw) as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeCachedNames(language: ShopLanguage, names: Record<string, string>) {
+  try {
+    localStorage.setItem(CACHE_PREFIX + language, JSON.stringify(names));
+  } catch {
+    /* storage full or unavailable: the next visit just starts without the cache */
+  }
+}
+
 export function LanguageProvider({ children }: { children: ReactNode }) {
   const [language, setLanguageState] = useState<ShopLanguage>(getInitialLanguage);
-  const [localizedNames, setLocalizedNames] = useState<Record<string, string>>({});
+  // The names are tagged with the language they belong to, so a switch never shows the old language's names.
+  const [names, setNames] = useState<{ language: ShopLanguage; map: Record<string, string> }>(() => ({
+    language: getInitialLanguage(),
+    map: readCachedNames(getInitialLanguage()),
+  }));
 
   function setLanguage(next: ShopLanguage) {
     localStorage.setItem(STORAGE_KEY, next);
+    setNames({ language: next, map: readCachedNames(next) });
     setLanguageState(next);
   }
 
@@ -56,36 +84,39 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     if (language === 'en-US') return;
 
     let cancelled = false;
-    Promise.all(
-      CATALOGS.map(async (catalog) => {
-        const [localizedResponse, englishResponse] = await Promise.all([
-          fetch(`https://valorant-api.com/v1/${catalog}?language=${language}`),
-          fetch(`https://valorant-api.com/v1/${catalog}?language=en-US`),
-        ]);
-        if (!localizedResponse.ok || !englishResponse.ok) throw new Error('Localized catalog request failed');
-        const localized = await localizedResponse.json() as { data: CatalogEntry[] };
-        const english = await englishResponse.json() as { data: CatalogEntry[] };
-        return { names: indexCatalog(localized.data), englishNames: indexEnglishNames(english.data) };
-      }),
-    ).then((catalogs) => {
-      if (!cancelled) {
-        const names = Object.assign({}, ...catalogs.map((catalog) => catalog.names));
-        const englishNames = Object.assign({}, ...catalogs.map((catalog) => catalog.englishNames)) as Record<string, string>;
-        Object.entries(englishNames).forEach(([englishName, uuid]) => {
-          if (names[uuid]) names[englishName] = names[uuid];
-        });
-        setLocalizedNames(names);
-      }
-    }).catch(() => {
-      if (!cancelled) setLocalizedNames({});
+    const collected: Record<string, string> = {};
+    // Each catalog is applied as soon as it arrives (weapons and agents are small and come first).
+    const jobs = CATALOGS.map(async (catalog) => {
+      const [localizedResponse, englishResponse] = await Promise.all([
+        fetch(`https://valorant-api.com/v1/${catalog}?language=${language}`),
+        fetch(`https://valorant-api.com/v1/${catalog}?language=en-US`),
+      ]);
+      if (!localizedResponse.ok || !englishResponse.ok) throw new Error('Localized catalog request failed');
+      const localized = await localizedResponse.json() as { data: CatalogEntry[] };
+      const english = await englishResponse.json() as { data: CatalogEntry[] };
+      const catalogNames = indexCatalog(localized.data);
+      Object.entries(indexEnglishNames(english.data)).forEach(([englishName, uuid]) => {
+        if (catalogNames[uuid]) catalogNames[englishName] = catalogNames[uuid];
+      });
+      if (cancelled) return;
+      Object.assign(collected, catalogNames);
+      setNames((cur) => ({ language, map: { ...(cur.language === language ? cur.map : {}), ...catalogNames } }));
     });
+    // Save the complete set only when every catalog loaded, so a partial result never replaces a good cache.
+    void Promise.all(jobs).then(() => {
+      if (!cancelled) writeCachedNames(language, collected);
+    }).catch(() => {});
 
     return () => { cancelled = true; };
   }, [language]);
 
   const value = useMemo(
-    () => ({ language, setLanguage, localizedNames: language === 'en-US' ? {} : localizedNames }),
-    [language, localizedNames],
+    () => ({
+      language,
+      setLanguage,
+      localizedNames: language === 'en-US' || names.language !== language ? {} : names.map,
+    }),
+    [language, names],
   );
   return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
 }
