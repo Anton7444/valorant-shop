@@ -1,3 +1,4 @@
+import Wishlist from "../components/Wishlist";
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -347,6 +348,7 @@ export default function SettingsPage() {
           </Section>
         )}
 
+        <Section title="Wishlist · 收藏名單">{account ? <Wishlist key={account.email} email={account.email} linked={riotState === "linked"} /> : <p className="text-sm text-text-secondary">Sign in with Google to save skins and accessories and manage email alerts.</p>}</Section>
         <Section title="Display">
           <Toggle
             label="Metal card effect"
