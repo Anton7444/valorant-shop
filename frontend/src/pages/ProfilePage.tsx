@@ -268,6 +268,8 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
     match.won === true ? 'var(--color-accent-teal)' : match.won === false ? 'var(--color-accent-red)' : 'var(--color-text-secondary)';
   const agent = match.agent_uuid ? localizedName(match.agent_uuid, match.agent_name, localizedNames) : match.agent_name;
   const mapName = match.map_uuid ? localizedName(match.map_uuid, match.map_name, localizedNames) : match.map_name;
+  const rr = match.queue.toLowerCase() === 'competitive' ? match.rr_change : null;
+  const mapArt = match.map_uuid ? `https://media.valorant-api.com/maps/${match.map_uuid}/listviewicon.png` : null;
   const minutes = Math.round(match.length_secs / 60);
   const kd = match.deaths === 0 ? match.kills.toFixed(1) : (match.kills / match.deaths).toFixed(2);
   const [open, setOpen] = useState(false);
@@ -298,8 +300,14 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
         type="button"
         onClick={toggle}
         aria-expanded={open}
-        className="no-press flex w-full items-center gap-4 p-3 text-left"
+        className="no-press relative isolate flex w-full items-center gap-2 overflow-hidden p-2.5 text-left sm:gap-4 sm:p-3"
       >
+        {mapArt && (
+          <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
+            <img src={mapArt} loading="lazy" alt="" className="h-full w-full object-cover" onError={(event) => { event.currentTarget.hidden = true; }} />
+            <span className="absolute inset-0 bg-[linear-gradient(90deg,#0b1521eb_0%,#0b1521bc_28%,#0b152152_53%,#0b1521d9_78%,#0b1521f2_100%)] max-sm:bg-black/35" />
+          </span>
+        )}
         <div className="h-10 w-0.5 shrink-0 self-stretch rounded-full" style={{ backgroundColor: color }} />
         {match.agent_icon ? (
           <img src={match.agent_icon} alt={agent} loading="lazy" className="h-12 w-12 shrink-0 rounded-sm bg-bg-secondary object-cover" />
@@ -307,7 +315,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
           <div className="h-12 w-12 shrink-0 rounded-sm bg-bg-secondary" />
         )}
         <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-display text-sm uppercase tracking-widest" style={{ color }}>
               {result}
             </span>
@@ -316,12 +324,18 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
                 {match.rounds_won} : {match.rounds_lost}
               </span>
             )}
+            {rr != null && (
+              <span className={`rounded bg-slate-950/75 px-1.5 py-0.5 text-xs font-bold tabular-nums ${rr > 0 ? 'text-emerald-300' : rr < 0 ? 'text-rose-300' : 'text-slate-200'}`}>
+                {rr > 0 ? '+' : ''}{rr} RR
+              </span>
+            )}
           </div>
-          <div className="truncate text-xs text-text-secondary">
-            {[mapName, match.agent_uuid ? agent : null, queueLabel(match.queue)].filter(Boolean).join(' · ')}
+          <div className="text-xs text-slate-200 sm:truncate">
+            <span className="block truncate sm:inline">{mapName}{match.agent_uuid && ` · ${agent}`}</span>
+            <span className="hidden sm:inline"> · </span>{queueLabel(match.queue)}
           </div>
         </div>
-        <div className="hidden text-right text-xs text-text-secondary sm:block">
+        <div className="hidden text-right text-xs text-slate-200 sm:block">
           <div>{new Date(match.started_at).toLocaleString()}</div>
           <div>{minutes} min</div>
         </div>
@@ -329,7 +343,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
           <div className="text-sm font-semibold text-text-primary">
             {match.kills} / {match.deaths} / {match.assists}
           </div>
-          <div className="text-[11px] text-text-secondary">K/D {kd}</div>
+          <div className="text-[11px] text-slate-200">K/D {kd}</div>
         </div>
         <svg
           className={`h-4 w-4 shrink-0 text-text-secondary transition-transform ${open ? 'rotate-180' : ''}`}
@@ -439,7 +453,7 @@ function PerformanceSection({
 
       <div className="grid grid-cols-3 gap-3 rounded-lg border border-border bg-bg-card p-4">
         {([['head', hits.head], ['body', hits.body], ['legs', hits.leg]] as const).map(([zone, n]) => (
-          <div key={zone} className="flex items-center gap-3">
+          <div key={zone} className="flex items-center gap-3 max-[420px]:flex-col max-[420px]:text-center">
             <BodyFigure zone={zone} />
             <div>
               <div className="text-2xl font-bold tabular-nums text-text-primary">{pct(n)}%</div>

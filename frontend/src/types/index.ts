@@ -154,6 +154,7 @@ export interface TeamSummary {
 export interface MatchSummary {
   match_id: string;
   map_uuid: string | null;
+  rr_change?: number | null;
   map_name: string;
   queue: string;
   head_hits?: number;

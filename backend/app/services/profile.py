@@ -368,6 +368,55 @@ async def _load_matches(
     return list(matches.values()) + fresh
 
 
+async def _add_rank_changes(
+    client: httpx.AsyncClient, session: SessionData, matches: list[MatchSummary], start: int
+) -> None:
+    """Match individual Riot rating updates by ID, including previously cached games."""
+    missing = {
+        m.match_id.lower(): m for m in matches
+        if m.match_id and m.queue.lower() == "competitive" and m.rr_change is None
+    }
+    if not missing:
+        return
+    # Queue-filtered offsets differ from the all-mode history. Walk newest first,
+    # stopping once we reach the oldest requested game or the page's upper bound.
+    url = f"{_pd(session)}/mmr/v1/players/{session.puuid}/competitiveupdates"
+    updated = []
+    try:
+        async with asyncio.timeout(5):
+            for offset in range(0, start + MATCH_COUNT, MATCH_COUNT):
+                data = await _get_json(
+                    client, session,
+                    f"{url}?startIndex={offset}&endIndex={offset + MATCH_COUNT}&queue=competitive",
+                )
+                rows = data.get("Matches") if isinstance(data, dict) else None
+                if not isinstance(rows, list):
+                    break
+                times = []
+                for row in rows:
+                    if not isinstance(row, dict):
+                        continue
+                    if type(row.get("MatchStartTime")) is int and row["MatchStartTime"] > 0:
+                        times.append(row["MatchStartTime"])
+                    mid = str(row.get("MatchID", "")).lower()
+                    delta = row.get("RankedRatingEarnedThisMatch")
+                    if mid in missing and type(delta) is int:
+                        match = missing.pop(mid)
+                        match.rr_change = delta
+                        updated.append(match)
+                if not missing or len(rows) < MATCH_COUNT:
+                    break
+                if times and min(times) < min(m.started_at for m in missing.values()):
+                    break
+    except (httpx.HTTPError, TimeoutError, ValueError):
+        logger.warning("Rank changes unavailable for this history page")
+    if updated:
+        accounts.put_matches(session.puuid, [
+            (f"{MATCH_CACHE_VERSION}:{m.match_id}", float(m.started_at), m.model_dump_json())
+            for m in updated
+        ])
+
+
 async def _fetch_matches(
     session: SessionData, start: int = 0, count: int = MATCH_COUNT
 ) -> tuple[list[MatchSummary], bool]:
@@ -375,6 +424,7 @@ async def _fetch_matches(
     async with httpx.AsyncClient(timeout=30.0) as client:
         match_ids = await _history_ids(client, session, start, count)
         matches = await _load_matches(client, session, match_ids)
+        await _add_rank_changes(client, session, matches, start)
     has_more = len(match_ids) >= count
     return sorted(matches, key=lambda m: m.started_at, reverse=True), has_more
 

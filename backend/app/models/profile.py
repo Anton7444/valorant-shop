@@ -52,6 +52,7 @@ class TeamSummary(BaseModel):
 class MatchSummary(BaseModel):
     match_id: str
     map_uuid: str | None = None
+    rr_change: int | None = None
     map_name: str
     queue: str
     head_hits: int = 0
