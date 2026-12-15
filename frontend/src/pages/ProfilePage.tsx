@@ -74,10 +74,6 @@ function CurrencyTile({
 
 const ROLE_ORDER = ['Duelist', 'Initiator', 'Controller', 'Sentinel'];
 
-const ROLE_NAMES: Record<string, Record<string, string>> = {
-  'zh-TW': { Duelist: '決鬥者', Initiator: '先鋒', Controller: '控場者', Sentinel: '哨衛' },
-  'zh-CN': { Duelist: '决斗者', Initiator: '先锋', Controller: '控场者', Sentinel: '哨卫' },
-};
 
 function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
   return (
@@ -388,12 +384,10 @@ function BodyFigure({ zone }: { zone: 'head' | 'body' | 'legs' }) {
 function PerformanceSection({
   matches,
   agents,
-  roleLabel,
   language,
 }: {
   matches: MatchSummary[];
   agents: ProfileResponse['agents'];
-  roleLabel: (role: string) => string;
   language: string;
 }) {
   const weapons = useWeapons(language);
@@ -458,8 +452,8 @@ function PerformanceSection({
               return (
                 <div key={role} className="rounded-lg border border-border bg-bg-card p-3">
                   <div className="flex items-center gap-2">
-                    {r.icon && <img src={r.icon} alt={roleLabel(role)} title={roleLabel(role)} className="h-8 w-8 object-contain" />}
-                    {!r.icon && <span className="text-sm font-semibold text-text-primary">{roleLabel(role)}</span>}
+                    {r.icon && <img src={r.icon} alt={role} title={role} className="h-8 w-8 object-contain" />}
+                    {!r.icon && <span className="text-sm font-semibold text-text-primary">{role}</span>}
                     <span className="flex-1" />
                     <span className="text-xs text-text-secondary">{r.games} games</span>
                   </div>
@@ -590,7 +584,6 @@ export default function ProfilePage() {
     return [...ROLE_ORDER.filter((r) => present.has(r)), ...[...present].filter((r) => !ROLE_ORDER.includes(r))];
   }, [profile]);
   const visibleAgents = (profile?.agents ?? []).filter((a) => roleFilter.size === 0 || roleFilter.has(a.role));
-  const roleLabel = (role: string) => ROLE_NAMES[language]?.[role] ?? role;
   const ownedCount = profile?.agents.filter((a) => a.owned).length ?? 0;
   const unavailable = new Set(profile?.unavailable ?? []);
 
@@ -655,7 +648,7 @@ export default function ProfilePage() {
                         })
                       }
                     >
-                      {roleLabel(role)}
+                      {role}
                     </Chip>
                   ))}
                   {roleFilter.size > 0 && (
@@ -696,7 +689,7 @@ export default function ProfilePage() {
             </section>
 
             {!unavailable.has('matches') && (
-              <PerformanceSection matches={visibleMatches} agents={profile.agents} roleLabel={roleLabel} language={language} />
+              <PerformanceSection matches={visibleMatches} agents={profile.agents} language={language} />
             )}
 
             <section>

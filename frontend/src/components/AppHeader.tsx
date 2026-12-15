@@ -132,13 +132,13 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
             </div>
           )}
           <LanguageSwitch
-            label="Skin and bundle language"
+            label="Game content and email language"
             value={language}
             onChange={setLanguage}
             options={[
               { value: 'en-US', label: 'EN' },
-              { value: 'zh-TW', label: '繁中' },
-              { value: 'zh-CN', label: '简中' },
+              { value: 'zh-TW', label: 'ZH-TW' },
+              { value: 'zh-CN', label: 'ZH-CN' },
             ]}
           />
           {loggedIn && <AccountSwitcher />}

@@ -1,6 +1,4 @@
-import { useLanguage } from '../context/useLanguage';
 import { useRovingArrows } from '../hooks/useRovingArrows';
-import { localizedName } from '../context/languageNames';
 import type { SkinTier } from '../utils/skinFilters';
 
 function FilterChip({
@@ -50,7 +48,6 @@ export default function SkinFilters({
   onToggleTier: (tierId: string) => void;
   onClear: () => void;
 }) {
-  const { localizedNames } = useLanguage();
   const weaponRow = useRovingArrows<HTMLDivElement>();
   const tierRow = useRovingArrows<HTMLDivElement>();
 
@@ -60,7 +57,7 @@ export default function SkinFilters({
         <span className="mr-1 w-14 text-[11px] uppercase tracking-widest text-text-secondary">Weapon</span>
         {weapons.map((w) => (
           <FilterChip key={w} active={weaponFilter.has(w)} onClick={() => onToggleWeapon(w)}>
-            {localizedName(w, w, localizedNames)}
+            {w}
           </FilterChip>
         ))}
       </div>
