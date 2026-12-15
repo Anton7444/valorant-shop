@@ -1,3 +1,6 @@
+import {useAuth} from '../hooks/useAuth'
+import {Link} from 'react-router-dom'
+import {Heart,useWishlist, type Item} from '../components/Wishlist'
 import { useEffect, useMemo, useState } from 'react';
 import * as api from '../api/client';
 import type { CatalogSkin } from '../types';
@@ -14,6 +17,14 @@ const PAGE_SIZE = 60;
 
 // Public page: the catalog is static game data, so no login is needed.
 export default function CatalogPage() {
+  const {state:{account}}=useAuth()
+  return <Catalog key={account?.email} email={account?.email}/>
+}
+
+function Catalog({email}:{email?:string}){
+  const {items,pref,star,busy,error:saveError}=useWishlist(email)
+  const [mode,setMode]=useState(email && location.search.includes('favorites=1')?'Favorites':'Skins')
+  const [kind,setKind]=useState('All')
   const { localizedNames } = useLanguage();
   const [skins, setSkins] = useState<CatalogSkin[]>([]);
   const [weapons, setWeapons] = useState<string[]>([]);
@@ -37,11 +48,22 @@ export default function CatalogPage() {
 
   const tiers = useMemo(() => tiersOf(skins), [skins]);
   const filtered = useMemo(
-    () => filterSkins(skins, query, weaponFilter, tierFilter, localizedNames),
+    () => filterSkins(skins, '', weaponFilter, tierFilter, localizedNames).filter(s=>{
+      const full=[s.name,s.weapon,localizedName(s.uuid,s.name,localizedNames),localizedName(s.weapon,s.weapon,localizedNames)].join(' ').toLowerCase()
+      return query.trim().toLowerCase().split(/\s+/).every(word=>full.includes(word))
+    }),
     [skins, query, weaponFilter, tierFilter, localizedNames],
   );
   const hasFilters = weaponFilter.size > 0 || tierFilter.size > 0 || query !== '';
 
+  const found=useMemo(()=>{
+    if(mode==='Skins')return []
+    const lookup=new Map(items.map(i=>[i[0],i]))
+    const list:Item[]=mode==='Favorites'?(pref?.ids??[]).map(id=>lookup.get(id)??[id,'Unavailable',id,'']):items.filter(i=>i[1]!=='Skin')
+    return list.filter(([id,type,name])=>(kind==='All'||kind===type)&&
+      query.trim().toLowerCase().split(/\s+/).every(word=>(name+' '+localizedName(id,name,localizedNames)).toLowerCase().includes(word)))
+  },[mode,items,pref,kind,query,localizedNames])
+  const count=mode==='Skins'?filtered.length:found.length
   return (
     <div className="min-h-dvh">
       <AppHeader />
@@ -49,7 +71,7 @@ export default function CatalogPage() {
       <main id="main" className="mx-auto max-w-6xl px-4 py-10">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">
-            Skin catalog {!loading && !error && <span className="text-text-secondary">({filtered.length})</span>}
+            {mode} {!loading && !error && <span className="text-text-secondary">({count})</span>}
           </h2>
           <SearchInput
             value={query}
@@ -57,12 +79,26 @@ export default function CatalogPage() {
               setQuery(value);
               setLimit(PAGE_SIZE);
             }}
-            placeholder="Search skins..."
+            placeholder={mode==="Skins"?"Search skin or weapon…":"Search by name…"}
             className="rounded-sm border border-border bg-bg-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors placeholder:text-text-secondary/50 focus:border-accent-red"
           />
         </div>
 
-        {!loading && !error && (
+        <div className="mb-5 flex flex-wrap items-center gap-2 text-sm text-text-primary">
+          {(email?['Skins','Accessories','Favorites']:['Skins']).map(tab=>
+            <button key={tab} aria-pressed={tab===mode} className={'rounded border px-3 py-2 '+(tab===mode?'border-accent-red bg-accent-red/10':'border-border hover:border-accent-red')}
+              onClick={()=>{setMode(tab);setKind('All');setQuery('');setLimit(PAGE_SIZE)}}>
+              {tab==='Favorites'?<> <span className="mr-1 text-accent-red"><Heart/></span>Favorites {pref?.ids.length??0}</>:tab}
+            </button>)}
+          <Link className="text-xs text-text-secondary underline" to="/settings">{email?'Email alerts':'Sign in to save favorites'}</Link>
+          <span role="status" className="text-xs text-text-secondary">{saveError|| (busy?'Saving…':pref?'Tap the heart to save · '+pref.ids.length+'/200':'')}</span>
+        </div>
+        {mode!=='Skins' && <div className="mb-6 flex flex-wrap gap-2">
+          {['All',...(mode==='Favorites'?['Skin']:[]),'Buddy','Spray','Card','Title'].map(k=>
+            <button key={k} aria-pressed={k===kind} className={'rounded border px-3 py-2 text-xs '+(k===kind?'border-accent-red text-text-primary':'border-border text-text-secondary')}
+              onClick={()=>{setKind(k);setLimit(PAGE_SIZE)}}>{k}</button>)}
+        </div>}
+        {mode==='Skins' && !loading && !error && (
           <SkinFilters
             weapons={weapons}
             tiers={tiers}
@@ -86,7 +122,19 @@ export default function CatalogPage() {
           />
         )}
 
-        {loading ? (
+        {mode!=='Skins'? <>
+          {!found.length && <p className="py-16 text-center text-text-secondary">{!pref?(saveError||'Loading…'):mode==='Favorites'&&!pref.ids.length?'Tap the heart on a skin or accessory to save it here.':'No matching items.'}</p>}
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+            {found.slice(0,limit).map(([id,type,name,icon])=>
+              <div key={id} className="relative flex min-w-0 flex-col rounded-lg border border-border bg-bg-card p-3 text-text-primary">
+                {star(id,name)}
+                <span className="text-xs uppercase tracking-widest text-text-secondary">{type}</span>
+                <div className="grid h-32 place-items-center pt-5">{icon?<img src={icon} alt="" loading="lazy" className="h-24 w-full object-contain"/>:<span className="text-2xl text-text-secondary">Aa</span>}</div>
+                <span className="break-words text-sm font-semibold">{localizedName(id,name,localizedNames)}</span>
+              </div>)}
+          </div>
+          {count>limit && <button className="mt-6 rounded border border-border p-3 text-text-primary" onClick={()=>setLimit(limit+PAGE_SIZE)}>Show more ({count-limit})</button>}
+        </>:loading ? (
           <>
             <FiltersSkeleton />
             <CardGridSkeleton />
@@ -99,12 +147,14 @@ export default function CatalogPage() {
           <>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
               {filtered.slice(0, limit).map((skin, index) => (
+                <div key={skin.uuid} className="relative">
+                {star(skin.uuid,skin.name)}
                 <SkinCollectionCard
-                  key={skin.uuid}
                   skin={skin}
                   index={index}
                   subtitle={localizedName(skin.weapon, skin.weapon, localizedNames)}
                 />
+                </div>
               ))}
             </div>
             {filtered.length > limit && (

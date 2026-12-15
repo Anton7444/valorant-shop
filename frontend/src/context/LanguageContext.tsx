@@ -1,3 +1,6 @@
+import { useAuth } from '../hooks/useAuth';
+import { getStoredToken, request } from '../api/client';
+import { useCallback, useRef } from 'react';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { LanguageContext } from './languageContextDef';
 
@@ -74,11 +77,45 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     map: readCachedNames(getInitialLanguage()),
   }));
 
-  function setLanguage(next: ShopLanguage) {
-    localStorage.setItem(STORAGE_KEY, next);
+  const { state } = useAuth();
+  const token = state.sessionValid ? getStoredToken() : null;
+  const version = useRef(0);
+  const queue = useRef(Promise.resolve());
+  const [failed, setFailed] = useState(false);
+
+  const apply = useCallback((next: ShopLanguage) => {
     setNames({ language: next, map: readCachedNames(next) });
     setLanguageState(next);
-  }
+  }, []);
+
+  const sync = useCallback((next: ShopLanguage, initialize: boolean) => {
+    const seq = ++version.current;
+    setFailed(false);
+    if (!token) return;
+    queue.current = queue.current.then(async () => {
+      if (getStoredToken() !== token) return;
+      const result = await request<{ language: ShopLanguage }>('/api/account/language', {
+        method: 'PUT', body: JSON.stringify({ language: next, initialize }), keepalive: true,
+        signal: AbortSignal.timeout(12000),
+      });
+      if (seq === version.current && getStoredToken() === token) apply(result.language);
+    }).catch(() => {
+      if (seq === version.current && getStoredToken() === token) setFailed(true);
+    });
+  }, [apply, token]);
+
+  useEffect(() => {
+    const initial = getInitialLanguage();
+    apply(initial);
+    sync(initial, true);
+    return () => { ++version.current; };
+  }, [apply, sync]);
+
+  const setLanguage = useCallback((next: ShopLanguage) => {
+    if (!token) localStorage.setItem(STORAGE_KEY, next);
+    apply(next);
+    sync(next, false);
+  }, [apply, sync, token]);
 
   useEffect(() => {
     if (language === 'en-US') return;
@@ -116,7 +153,11 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       setLanguage,
       localizedNames: language === 'en-US' || names.language !== language ? {} : names.map,
     }),
-    [language, names],
+    [language, names, setLanguage],
   );
-  return <LanguageContext.Provider value={value}>{children}</LanguageContext.Provider>;
+  return <LanguageContext.Provider value={value}>
+    {failed && <div role="alert" className="bg-bg-secondary p-2 text-center text-sm text-text-primary">
+      {language==='en-US'?'Language sync failed. Select your language again.':language==='zh-TW'?'語言同步失敗，請重新選擇語言。':'语言同步失败，请重新选择语言。'}
+    </div>}
+    {children}</LanguageContext.Provider>;
 }

@@ -9,6 +9,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 logging.basicConfig(level=logging.INFO)
 
+from app import wishlist
 from app import version as version_info
 from app.config import settings
 from app.routers import account, auth, media, profile, store
@@ -144,3 +145,5 @@ app.include_router(account.router, prefix="/api", tags=["account"])
 app.include_router(store.router, prefix="/api/store", tags=["store"])
 app.include_router(profile.router, prefix="/api/profile", tags=["profile"])
 app.include_router(media.router, prefix="/api/media", tags=["media"])
+
+wishlist.install(app)
