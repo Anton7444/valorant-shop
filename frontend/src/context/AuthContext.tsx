@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useReducer,
+  useState,
   type Dispatch,
   type ReactNode,
 } from 'react';
@@ -51,9 +52,11 @@ function authReducer(state: AuthState, action: AuthAction): AuthState {
 }
 
 const AuthContext = createContext<{
+  restoring: boolean;
   state: AuthState;
   dispatch: Dispatch<AuthAction>;
 }>({
+  restoring: false,
   state: initialState,
   dispatch: () => undefined,
 });
@@ -64,11 +67,15 @@ export function useAuth() {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const [restoring, setRestoring] = useState(() => Boolean(api.getStoredToken()));
   const [state, dispatch] = useReducer(authReducer, initialState);
 
   useEffect(() => {
     // Only check session if we have a stored token
-    if (!api.getStoredToken()) return;
+    if (!api.getStoredToken()) {
+      setRestoring(false);
+      return;
+    }
 
     api.checkSession().then((res) => {
       if (res.valid && res.account) {
@@ -81,7 +88,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }).catch(() => {
       api.clearToken();
-    });
+    }).finally(() => setRestoring(false));
   }, []);
 
   // Remember every signed-in account so the header can switch between them. Riot logins are named
@@ -139,7 +146,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <AuthContext.Provider value={{ state, dispatch }}>
+    <AuthContext.Provider value={{ state, dispatch, restoring }}>
       {children}
     </AuthContext.Provider>
   );

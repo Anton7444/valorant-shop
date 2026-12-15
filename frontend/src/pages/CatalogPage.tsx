@@ -3,7 +3,7 @@ import {Link} from 'react-router-dom'
 import {Heart,useWishlist, type Item} from '../components/Wishlist'
 import { useEffect, useMemo, useState } from 'react';
 import * as api from '../api/client';
-import type { CatalogSkin } from '../types';
+import type { CatalogResponse } from '../types';
 import { useLanguage } from '../context/useLanguage';
 import AppHeader from '../components/AppHeader';
 import SearchInput from '../components/SearchInput';
@@ -14,37 +14,42 @@ import { filterSkins, tiersOf, toggle } from '../utils/skinFilters';
 import { localizedName } from '../context/languageNames';
 
 const PAGE_SIZE = 60;
+const EMPTY_CATALOG: CatalogResponse = { skins: [], weapons: [] };
 
 // Public page: the catalog is static game data, so no login is needed.
 export default function CatalogPage() {
-  const {state:{account}}=useAuth()
-  return <Catalog key={account?.email} email={account?.email}/>
+  const { state: { account }, restoring } = useAuth();
+  const [catalog, setCatalog] = useState<CatalogResponse | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  // Fetch public data once, in parallel with session restoration.
+  useEffect(() => {
+    api.getCatalog().then(setCatalog)
+      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load catalog'));
+  }, []);
+
+  if (restoring) {
+    return <main className="mx-auto max-w-6xl px-4 py-10"><FiltersSkeleton /><CardGridSkeleton /></main>;
+  }
+
+  return <Catalog key={account?.email} email={account?.email} catalog={catalog} error={error} />;
 }
 
-function Catalog({email}:{email?:string}){
+function Catalog({ email, catalog, error }: {
+  email?: string;
+  catalog: CatalogResponse | null;
+  error: string | null;
+}) {
+  const loading = !catalog && !error;
+  const { skins, weapons } = catalog ?? EMPTY_CATALOG;
   const {items,pref,star,busy,error:saveError}=useWishlist(email)
   const [mode,setMode]=useState(email && location.search.includes('favorites=1')?'Favorites':'Skins')
   const [kind,setKind]=useState('All')
   const { localizedNames } = useLanguage();
-  const [skins, setSkins] = useState<CatalogSkin[]>([]);
-  const [weapons, setWeapons] = useState<string[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState('');
   const [weaponFilter, setWeaponFilter] = useState<Set<string>>(new Set());
   const [tierFilter, setTierFilter] = useState<Set<string>>(new Set());
   const [limit, setLimit] = useState(PAGE_SIZE);
-
-  useEffect(() => {
-    api
-      .getCatalog()
-      .then((res) => {
-        setSkins(res.skins);
-        setWeapons(res.weapons);
-      })
-      .catch((err) => setError(err instanceof Error ? err.message : 'Failed to load catalog'))
-      .finally(() => setLoading(false));
-  }, []);
 
   const tiers = useMemo(() => tiersOf(skins), [skins]);
   const filtered = useMemo(
@@ -147,14 +152,13 @@ function Catalog({email}:{email?:string}){
           <>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
               {filtered.slice(0, limit).map((skin, index) => (
-                <div key={skin.uuid} className="relative">
-                {star(skin.uuid,skin.name)}
                 <SkinCollectionCard
+                  key={skin.uuid}
+                  action={star(skin.uuid, skin.name)}
                   skin={skin}
                   index={index}
                   subtitle={localizedName(skin.weapon, skin.weapon, localizedNames)}
                 />
-                </div>
               ))}
             </div>
             {filtered.length > limit && (

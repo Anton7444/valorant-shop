@@ -11,7 +11,14 @@ function tierColor(skin: OwnedSkin): string {
   return skin.content_tier_color ? `#${skin.content_tier_color.slice(0, 6)}` : 'var(--color-text-secondary)';
 }
 
-export default function SkinCollectionCard({ skin, index, subtitle }: { skin: OwnedSkin; index: number; subtitle?: string }) {
+export default function SkinCollectionCard({
+  skin, index, subtitle, action,
+}: {
+  skin: OwnedSkin;
+  index: number;
+  subtitle?: string;
+  action?: React.ReactNode;
+}) {
   const { localizedNames } = useLanguage();
   const color = tierColor(skin);
   const name = localizedName(skin.uuid, skin.name, localizedNames);
@@ -29,6 +36,7 @@ export default function SkinCollectionCard({ skin, index, subtitle }: { skin: Ow
       onPointerMove={trackPointer}
       style={{ ...staggerStyle(index), '--glow-color': color } as React.CSSProperties}
     >
+      {action}
       <div className="h-0.5" style={{ backgroundColor: color }} />
       <div
         ref={imageRef}
