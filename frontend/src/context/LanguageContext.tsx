@@ -157,7 +157,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   );
   return <LanguageContext.Provider value={value}>
     {failed && <div role="alert" className="bg-bg-secondary p-2 text-center text-sm text-text-primary">
-      Language sync failed. Select your language again.
+      {language==='en-US'?'Language sync failed. Select your language again.':language==='zh-TW'?'語言同步失敗，請重新選擇語言。':'语言同步失败，请重新选择语言。'}
     </div>}
     {children}</LanguageContext.Provider>;
 }

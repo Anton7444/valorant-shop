@@ -6,7 +6,7 @@ interface ReflectiveCardProps {
 }
 
 /** 320 x 500 metal pass: WebGL canvas, HTML title and number, highlight rim. No people, camera or external images. */
-export default function ReflectiveCard({ title = 'Reflective Pass', number = '0427 1313 2025 0001' }: ReflectiveCardProps) {
+export default function ReflectiveCard({ title = '反射通行證', number = '0427 1313 2025 0001' }: ReflectiveCardProps) {
   return (
     <div
       className="relative overflow-hidden"
