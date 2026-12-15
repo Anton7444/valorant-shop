@@ -81,3 +81,15 @@ app/
     ├── auth.py          # SessionData dataclass
     └── store.py         # Pydantic response models
 ```
+
+## Wishlist and email alerts
+
+The FastAPI application installs the wishlist routes and monitor once. The account database stores favorites, alert preferences, delivery history and language. A signed-in browser initializes an unset language from its local choice, defaulting to English. Later explicit choices sync across devices. Public catalog images and translations come from valorant-api.com.
+
+Mail is disabled by default. Use one monitor process and a private service environment file outside the repository. Set WISHLIST_MAIL_PROVIDER=oci, OCI_SMTP_HOST, OCI_SMTP_PORT=587, OCI_SMTP_FROM, OCI_SMTP_USERNAME and OCI_SMTP_PASSWORD. Use an approved sender and OCI SMTP credentials. Enable WISHLIST_MAIL_ENABLED=1 only after provisioning the ledger.
+
+On a **new** installation only, create /var/lib/valorant-wishlist owned by the service user with mode 0700. From backend, run `python -c 'from app import mail_quota; mail_quota.bootstrap()'` as that user. Keep the SQLite ledger across upgrades. Never bootstrap to replace a missing live ledger. Restore it and reconcile usage before enabling delivery.
+
+The app reserves up to 2,900 recipients per UTC calendar month across attempts, including retries. This does not cover other tenancy usage. The monitor checks linked, opted-in accounts roughly every 15 minutes. The mailer requires STARTTLS and never falls back to another provider.
+
+Run `PYTHONPATH=. python checks/check_languages.py` and `PYTHONPATH=. python checks/check_mail_quota.py` from backend in a development environment. These standalone checks use isolated databases and mock email delivery. The language check may fetch public translations.
