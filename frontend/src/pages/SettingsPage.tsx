@@ -1,4 +1,5 @@
-import Wishlist from "../components/Wishlist";
+import Wishlist from '../components/Wishlist';
+import { useLanguage } from '../context/useLanguage';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -137,6 +138,8 @@ function AboutSection() {
 }
 
 export default function SettingsPage() {
+  const { language } = useLanguage();
+  const wishlistTitle = { 'en-US': 'Wishlist', 'zh-TW': '收藏名單', 'zh-CN': '收藏名单' }[language];
   const { state, dispatch } = useAuth();
   const navigate = useNavigate();
   const account = state.account;
@@ -348,7 +351,7 @@ export default function SettingsPage() {
           </Section>
         )}
 
-        <Section title="Wishlist · 收藏名單">{account ? <Wishlist key={account.email} email={account.email} linked={riotState === "linked"} /> : <p className="text-sm text-text-secondary">Sign in with Google to save skins and accessories and manage email alerts.</p>}</Section>
+        <Section title={wishlistTitle}>{account ? <Wishlist key={account.email} email={account.email} linked={riotState === "linked"} /> : <p className="text-sm text-text-secondary">Sign in with Google to save skins and accessories and manage email alerts.</p>}</Section>
         <Section title="Display">
           <Toggle
             label="Metal card effect"
