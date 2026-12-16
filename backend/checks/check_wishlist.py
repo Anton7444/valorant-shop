@@ -23,6 +23,12 @@ async def test():
         path = "/api/account/wishlist"
         assert (await c.get(path)).status_code == 401
         ids = ["aaaaaaaa-1111-1111-1111-111111111111", "bbbbbbbb-1111-1111-1111-111111111111"]
+        sample = {"displayName": "Example", "displayIcon": ""}
+        w.assets._skins[ids[0]] = sample
+        w.assets._buddies[ids[1]] = sample
+        public = await c.get("/api/store/catalog/accessories")
+        assert public.status_code == 200
+        assert public.json() == [[ids[1], "Buddy", "Example", ""]]
         for sub in ["a", "b"]:
             w.accounts.upsert(sub, sub + "@example.org", "")
             c.headers["Authorization"] = "Bearer " + w.accounts.new_device(sub)

@@ -42,8 +42,22 @@ function Catalog({ email, catalog, error }: {
 }) {
   const loading = !catalog && !error;
   const { skins, weapons } = catalog ?? EMPTY_CATALOG;
-  const {items,pref,star,busy,error:saveError}=useWishlist(email)
+  const {items: accountItems,pref,star,busy,error:saveError}=useWishlist(email)
   const [mode,setMode]=useState(email && location.search.includes('favorites=1')?'Favorites':'Skins')
+  const [publicItems, setPublicItems] = useState<Item[] | null>(null);
+  const [catalogError, setCatalogError] = useState(false);
+  const items = publicItems ?? accountItems;
+  const itemsReady = email ? Boolean(pref) : publicItems !== null;
+
+  useEffect(() => {
+    if (email || mode !== 'Accessories' || publicItems || catalogError) return;
+    let active = true;
+    api.request<Item[]>('/api/store/catalog/accessories')
+      .then(data => { if (active) setPublicItems(data); })
+      .catch(() => { if (active) setCatalogError(true); });
+    return () => { active = false; };
+  }, [email, mode, publicItems, catalogError]);
+
   const [kind,setKind]=useState('All')
   const { localizedNames } = useLanguage();
   const [query, setQuery] = useState('');
@@ -76,7 +90,7 @@ function Catalog({ email, catalog, error }: {
       <main id="main" className="mx-auto max-w-6xl px-4 py-10">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">
-            {mode} {!loading && !error && <span className="text-text-secondary">({count})</span>}
+            {mode} {(mode === 'Skins' ? !loading && !error : itemsReady) && <span className="text-text-secondary">({count})</span>}
           </h2>
           <SearchInput
             value={query}
@@ -90,7 +104,7 @@ function Catalog({ email, catalog, error }: {
         </div>
 
         <div className="mb-5 flex flex-wrap items-center gap-2 text-sm text-text-primary">
-          {(email?['Skins','Accessories','Favorites']:['Skins']).map(tab=>
+          {(email?['Skins','Accessories','Favorites']:['Skins','Accessories']).map(tab=>
             <button key={tab} aria-pressed={tab===mode} className={'rounded border px-3 py-2 '+(tab===mode?'border-accent-red bg-accent-red/10':'border-border hover:border-accent-red')}
               onClick={()=>{setMode(tab);setKind('All');setQuery('');setLimit(PAGE_SIZE)}}>
               {tab==='Favorites'?<> <span className="mr-1 text-accent-red"><Heart/></span>Favorites {pref?.ids.length??0}</>:tab}
@@ -128,7 +142,12 @@ function Catalog({ email, catalog, error }: {
         )}
 
         {mode!=='Skins'? <>
-          {!found.length && <p className="py-16 text-center text-text-secondary">{!pref?(saveError||'Loading…'):mode==='Favorites'&&!pref.ids.length?'Tap the heart on a skin or accessory to save it here.':'No matching items.'}</p>}
+          {catalogError && (
+            <button className="text-sm text-text-primary underline" onClick={() => setCatalogError(false)}>
+              Could not load accessories. Retry
+            </button>
+          )}
+          {!catalogError && !found.length && <p className="py-16 text-center text-text-secondary">{!itemsReady?(saveError||'Loading…'):mode==='Favorites'&&!pref?.ids.length?'Tap the heart on a skin or accessory to save it here.':'No matching items.'}</p>}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {found.slice(0,limit).map(([id,type,name,icon])=>
               <div key={id} className="relative flex min-w-0 flex-col rounded-lg border border-border bg-bg-card p-3 text-text-primary">

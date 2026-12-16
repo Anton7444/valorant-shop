@@ -168,6 +168,10 @@ def install(app):
             )
         return {"language": language_for(key)}
 
+    @app.get("/api/store/catalog/accessories")
+    async def public_accessories():
+        return [item for item in catalog() if item[1] != "Skin"]
+
     @app.get("/api/account/wishlist")
     async def get(request: Request):
         _, sub = _current(request)
