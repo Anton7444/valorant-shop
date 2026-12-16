@@ -269,7 +269,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
   const agent = match.agent_uuid ? localizedName(match.agent_uuid, match.agent_name, localizedNames) : match.agent_name;
   const mapName = match.map_uuid ? localizedName(match.map_uuid, match.map_name, localizedNames) : match.map_name;
   const rr = match.queue.toLowerCase() === 'competitive' ? match.rr_change : null;
-  const mapArt = match.map_uuid ? `https://media.valorant-api.com/maps/${match.map_uuid}/listviewicon.png` : null;
+  const mapArt = match.map_uuid ? `https://media.valorant-api.com/maps/${match.map_uuid}/splash.png` : null;
   const minutes = Math.round(match.length_secs / 60);
   const kd = match.deaths === 0 ? match.kills.toFixed(1) : (match.kills / match.deaths).toFixed(2);
   const [open, setOpen] = useState(false);
@@ -304,7 +304,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
       >
         {mapArt && (
           <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-            <img src={mapArt} loading="lazy" alt="" className="h-full w-full object-cover" onError={(event) => { event.currentTarget.hidden = true; }} />
+            <img src={mapArt} loading="lazy" decoding="async" fetchPriority="low" alt="" className="h-full w-full object-cover" onError={(event) => { event.currentTarget.hidden = true; }} />
             <span className="absolute inset-0 bg-[linear-gradient(90deg,#0b1521eb_0%,#0b1521bc_28%,#0b152152_53%,#0b1521d9_78%,#0b1521f2_100%)] max-sm:bg-black/35" />
           </span>
         )}
