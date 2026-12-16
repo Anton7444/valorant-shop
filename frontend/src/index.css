@@ -113,6 +113,24 @@ select:focus-visible {
   animation: reveal-burst 0.6s ease-out forwards;
 }
 
+@keyframes skin-cover-out {
+  from { transform: rotateY(0deg); visibility: visible; }
+  to { transform: rotateY(90deg); visibility: hidden; }
+}
+
+@keyframes skin-face-in {
+  from { transform: rotateY(-90deg); }
+  to { transform: rotateY(0deg); }
+}
+
+.skin-cover-out {
+  animation: skin-cover-out 180ms ease-in forwards;
+}
+
+.skin-face-in {
+  animation: skin-face-in 420ms cubic-bezier(0.34, 1.4, 0.64, 1) 180ms backwards;
+}
+
 @keyframes reveal-pop {
   0% {
     opacity: 0;
@@ -125,7 +143,12 @@ select:focus-visible {
 }
 
 .animate-reveal-pop {
-  animation: reveal-pop 0.35s ease-out 0.35s backwards;
+  animation: reveal-pop 350ms ease-out 180ms backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .skin-cover-out { visibility: hidden; }
+  .skin-cover-out, .skin-face-in, .animate-reveal-pop { animation: none; }
 }
 
 @keyframes mystery-pulse {

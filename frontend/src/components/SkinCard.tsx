@@ -88,54 +88,53 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
       )}
 
       <div className="[perspective:1200px]">
-        <div
-          className="grid transition-transform duration-700 ease-[cubic-bezier(0.34,1.56,0.64,1)] [transform-style:preserve-3d] [-webkit-transform-style:preserve-3d]"
-          style={{ transform: revealed ? 'rotateY(180deg)' : 'rotateY(0deg)' }}
-        >
-          {/* Front face: mystery cover */}
-          <button
-            type="button"
-            onClick={handleReveal}
-            disabled={revealed}
-            aria-label="Click to reveal skin"
-            className="block w-full text-left [grid-area:1/1] [backface-visibility:hidden] [-webkit-backface-visibility:hidden]"
-            style={{ cursor: revealed ? 'default' : 'pointer' }}
-          >
-            <div className="flex aspect-video items-center justify-center p-4">
-              <div className="animate-mystery-pulse flex flex-col items-center gap-2">
-                <svg
-                  className="h-10 w-10"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke={tierColor}
-                  strokeWidth="1.5"
-                >
-                  <path d="M12 2L2 12l10 10 10-10L12 2z" />
-                </svg>
-                <span className="text-[11px] font-semibold uppercase tracking-widest text-text-secondary">
-                  Click to Reveal
-                </span>
+        <div className="grid">
+          {/* WebKit can paint animated descendants through a rotated backface.
+              Turn each side only to the edge and discard the spent cover. */}
+          {(!revealed || bursting) && (
+            <button
+              type="button"
+              onClick={handleReveal}
+              disabled={revealed}
+              aria-label="Click to reveal skin"
+              className={`no-press block w-full text-left [grid-area:1/1] ${revealed ? 'skin-cover-out' : ''}`}
+              style={{ cursor: revealed ? 'default' : 'pointer' }}
+            >
+              <div className="flex aspect-video items-center justify-center p-4">
+                <div className="animate-mystery-pulse flex flex-col items-center gap-2">
+                  <svg
+                    className="h-10 w-10"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke={tierColor}
+                    strokeWidth="1.5"
+                  >
+                    <path d="M12 2L2 12l10 10 10-10L12 2z" />
+                  </svg>
+                  <span className="text-[11px] font-semibold uppercase tracking-widest text-text-secondary">
+                    Click to Reveal
+                  </span>
+                </div>
               </div>
-            </div>
 
-            <div className="flex items-center justify-between border-t border-border p-4">
-              <div className="min-w-0 space-y-1.5">
-                <div className="h-4 w-28 rounded bg-bg-secondary/70" />
-                <div
-                  className="h-3.5 w-16 rounded-full"
-                  style={{ backgroundColor: `${tierColor}33` }}
-                />
+              <div className="flex items-center justify-between border-t border-border p-4">
+                <div className="min-w-0 space-y-1.5">
+                  <div className="h-4 w-28 rounded bg-bg-secondary/70" />
+                  <div
+                    className="h-3.5 w-16 rounded-full"
+                    style={{ backgroundColor: `${tierColor}33` }}
+                  />
+                </div>
+                <div className="h-4 w-14 shrink-0 rounded bg-bg-secondary/70" />
               </div>
-              <div className="h-4 w-14 shrink-0 rounded bg-bg-secondary/70" />
-            </div>
-          </button>
+            </button>
+          )}
 
-          {/* Back face: actual skin, shown once flipped */}
           <div
-            className="[grid-area:1/1] [backface-visibility:hidden] [-webkit-backface-visibility:hidden]"
-            style={{ transform: 'rotateY(180deg)' }}
+            className={`[grid-area:1/1] ${!revealed ? 'invisible' : bursting ? 'skin-face-in' : ''}`}
+            inert={!revealed}
           >
-            <div className={revealed ? 'animate-reveal-pop' : 'opacity-0'}>
+            <div className={bursting ? 'animate-reveal-pop' : undefined}>
               {/* Skin image */}
               <div
                 ref={imageWrapRef}
