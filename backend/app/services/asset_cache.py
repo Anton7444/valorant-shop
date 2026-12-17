@@ -1,4 +1,5 @@
 import asyncio
+import re
 import logging
 import time
 
@@ -311,6 +312,16 @@ def get_skin_background(skin: dict) -> str:
 _bundle_list: list[dict] | None = None
 
 
+def _collection_key(name: str) -> str:
+    """'VCT25 x TYL' and 'VCT x TYL' are the same collection."""
+    return re.sub(r"^vct\d+", "vct", name.lower().strip())
+
+
+def _bundle_keys(bundle_key: str) -> list[str]:
+    key = _collection_key(bundle_key)
+    return [key] + [key.removesuffix(suffix) for suffix in (" collection", " season", " collector's set") if key.endswith(suffix)]
+
+
 def all_bundles() -> list[dict]:
     """Every bundle valorant-api knows (newest first), each with the skins of its collection.
 
@@ -330,22 +341,45 @@ def all_bundles() -> list[dict]:
         if weapon and name.lower().endswith(weapon.lower()):
             name = name[: -len(weapon)].strip()
         if name:
-            by_collection.setdefault(name.lower(), []).append(skin)
+            by_collection.setdefault(_collection_key(name), []).append(skin)
+        if weapon in ("Melee", ""):
+            # knives have their own names ("Ignite Fan"): file them under each leading part of the name too
+            words = skin.get("displayName", "").strip().split()
+            for n in range(1, len(words)):
+                by_collection.setdefault(_collection_key(" ".join(words[:n])), []).append(skin)
     result = []
+    seen: set[tuple[str, tuple[str, ...]]] = set()
     for b in reversed(list(_bundles.values())):
         key = b["displayName"].lower().strip()
-        skins = by_collection.get(key) or by_collection.get(key.removesuffix(" collection")) or []
+        skins = next((by_collection[k] for k in _bundle_keys(key) if k in by_collection), [])
+        skins = list({sk["uuid"]: sk for sk in skins}.values())
+        # valorant-api lists some bundles twice (same name, same skins): keep one
+        fingerprint = (key, tuple(sorted(sk["uuid"] for sk in skins)))
+        if fingerprint in seen:
+            continue
+        seen.add(fingerprint)
+        sub = (b.get("subText") or "").strip()
         result.append({
             "uuid": b["uuid"],
             "name": b["displayName"],
-            "sub_text": b.get("subText", ""),
-            "icon": b.get("promo") or b["displayIcon"],
+            "sub_text": sub,
+            "description": b.get("description", ""),
+            "capsule": key.startswith("vct") or "capsule" in sub.lower(),
             "image": b["displayIcon"],
-            "items": [
-                {"uuid": sk["uuid"], "name": sk["displayName"], "display_icon": sk["displayIcon"], "weapon": _skin_weapon.get(sk["uuid"], "")}
-                for sk in skins
-            ],
+            "promo": b.get("promo", ""),
+            "items": [sk["uuid"] for sk in skins],
         })
+    for entry in result:
+        entry["item_data"] = [
+            {
+                "uuid": sk["uuid"],
+                "name": sk["displayName"],
+                # some skins have no main picture: use the first other one the data has
+                "display_icon": sk.get("displayIcon") or next(iter(sk.get("altIcons") or []), ""),
+                "weapon": _skin_weapon.get(sk["uuid"], ""),
+            }
+            for sk in (_skins[u] for u in entry["items"] if u in _skins)
+        ]
     _bundle_list = result
     return result
 

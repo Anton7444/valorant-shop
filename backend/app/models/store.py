@@ -138,8 +138,19 @@ class BundleHistoryEntry(BaseModel):
     name: str
     sub_text: str = ""
     image: str = ""
+    capsule: bool = False  # VCT team capsules and similar: many, and less interesting
     items: list[BundleHistoryItem] = []
 
 
 class BundleHistoryResponse(BaseModel):
     bundles: list[BundleHistoryEntry]
+
+
+class BundleDetailResponse(BaseModel):
+    uuid: str
+    name: str
+    sub_text: str = ""
+    description: str = ""
+    image: str = ""
+    promo: str = ""
+    skins: list[CatalogSkin] = []
