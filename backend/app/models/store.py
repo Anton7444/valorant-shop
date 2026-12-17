@@ -124,3 +124,22 @@ class AccessoryOffer(BaseModel):
 class AccessoryStoreResponse(BaseModel):
     offers: list[AccessoryOffer]
     seconds_remaining: int
+
+
+class BundleHistoryItem(BaseModel):
+    uuid: str
+    name: str
+    display_icon: str = ""
+    weapon: str = ""
+
+
+class BundleHistoryEntry(BaseModel):
+    uuid: str
+    name: str
+    sub_text: str = ""
+    image: str = ""
+    items: list[BundleHistoryItem] = []
+
+
+class BundleHistoryResponse(BaseModel):
+    bundles: list[BundleHistoryEntry]

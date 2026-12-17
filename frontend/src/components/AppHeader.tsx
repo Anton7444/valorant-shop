@@ -18,7 +18,7 @@ const NAV_ITEMS = [
   { to: '/profile', label: 'Profile' },
   { to: '/battlepass', label: 'Battle Pass' },
   { to: '/catalog', label: 'Catalog' },
-  { to: '/bundle', label: 'Bundle' },
+  { to: '/bundle', label: 'Bundles' },
   { to: '/prices', label: 'VP Prices' },
 ];
 
@@ -39,7 +39,7 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
   const { pathname } = useLocation();
   const loggedIn = state.sessionValid;
   const visibleItems = NAV_ITEMS.filter(
-    (item) => (loggedIn ? item.to !== '/bundle' : PUBLIC_PATHS.includes(item.to)),
+    (item) => (loggedIn ? true : PUBLIC_PATHS.includes(item.to)),
   );
   const navItems = loggedIn ? visibleItems.filter((item) => PRIMARY_PATHS.includes(item.to)) : visibleItems;
   const moreItems = loggedIn ? visibleItems.filter((item) => !PRIMARY_PATHS.includes(item.to)) : [];

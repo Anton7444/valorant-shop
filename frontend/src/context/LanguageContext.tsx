@@ -92,6 +92,8 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     } catch {
       /* storage unavailable */
     }
+    // Tell the browser which language the text is in, so it picks the right Chinese glyph forms and font.
+    document.documentElement.lang = next === 'en-US' ? 'en' : next;
     setNames({ language: next, map: readCachedNames(next) });
     setLanguageState(next);
   }, []);

@@ -289,3 +289,22 @@ export interface BattlePassResponse {
   free_rewards: FreeReward[];
   xp_by_mode?: Record<string, { average: number; games: number }>;
 }
+
+export interface BundleHistoryItem {
+  uuid: string;
+  name: string;
+  display_icon: string;
+  weapon: string;
+}
+
+export interface BundleHistoryEntry {
+  uuid: string;
+  name: string;
+  sub_text: string;
+  image: string;
+  items: BundleHistoryItem[];
+}
+
+export interface BundleHistoryResponse {
+  bundles: BundleHistoryEntry[];
+}
