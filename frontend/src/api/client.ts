@@ -3,6 +3,7 @@ import type {
   AccountSettings,
   BattlePassResponse,
   AccessoryStoreResponse,
+  BundleHistoryResponse,
   BundleResponse,
   CatalogResponse,
   DailyStoreResponse,
@@ -147,6 +148,10 @@ export function getAccessoryStore(): Promise<AccessoryStoreResponse> {
 
 export function getPublicBundles(): Promise<BundleResponse> {
   return request('/api/store/bundle/public');
+}
+
+export function getAllBundles(): Promise<BundleHistoryResponse> {
+  return request('/api/store/bundles/all');
 }
 
 export function getBundles(): Promise<BundleResponse> {

@@ -198,6 +198,8 @@ async def initialize() -> None:
             "displayName": bundle.get("displayName", ""),
             "displayIcon": bundle.get("displayIcon") or bundle.get("displayIcon2", ""),
             "description": bundle.get("description", ""),
+            "subText": bundle.get("displayNameSubText") or "",
+            "promo": bundle.get("verticalPromoImage") or "",
         }
 
     # Other cosmetics that can appear as bundle items alongside skins
@@ -304,6 +306,48 @@ def get_skin_background(skin: dict) -> str:
     Bundle art is not used as a fallback: it shows the bundle's weapons, which looks wrong behind the card's own picture.
     """
     return skin.get("wallpaper") or ""
+
+
+_bundle_list: list[dict] | None = None
+
+
+def all_bundles() -> list[dict]:
+    """Every bundle valorant-api knows (newest first), each with the skins of its collection.
+
+    valorant-api does not say which skins are in a bundle, so they are found by name: a skin is called
+    "<collection> <weapon>" and its bundle "<collection>" or "<collection> Collection". Capsules and
+    bundles with no matching skins just have an empty list.
+    """
+    global _bundle_list
+    if _bundle_list is not None and len(_bundle_list) == len(_bundles):
+        return _bundle_list
+    by_collection: dict[str, list[dict]] = {}
+    for skin in _skins.values():
+        if not skin.get("contentTierUuid"):
+            continue
+        name = skin.get("displayName", "").strip()
+        weapon = _skin_weapon.get(skin["uuid"], "")
+        if weapon and name.lower().endswith(weapon.lower()):
+            name = name[: -len(weapon)].strip()
+        if name:
+            by_collection.setdefault(name.lower(), []).append(skin)
+    result = []
+    for b in reversed(list(_bundles.values())):
+        key = b["displayName"].lower().strip()
+        skins = by_collection.get(key) or by_collection.get(key.removesuffix(" collection")) or []
+        result.append({
+            "uuid": b["uuid"],
+            "name": b["displayName"],
+            "sub_text": b.get("subText", ""),
+            "icon": b.get("promo") or b["displayIcon"],
+            "image": b["displayIcon"],
+            "items": [
+                {"uuid": sk["uuid"], "name": sk["displayName"], "display_icon": sk["displayIcon"], "weapon": _skin_weapon.get(sk["uuid"], "")}
+                for sk in skins
+            ],
+        })
+    _bundle_list = result
+    return result
 
 
 def get_skin_weapon(skin_uuid: str) -> str:

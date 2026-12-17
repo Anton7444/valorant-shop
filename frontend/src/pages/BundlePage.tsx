@@ -1,16 +1,60 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import * as api from '../api/client';
-import type { Bundle } from '../types';
+import type { Bundle, BundleHistoryEntry } from '../types';
 import AppHeader from '../components/AppHeader';
 import { BundleSkeleton } from '../components/Skeletons';
 import BundleCard from '../components/BundleCard';
+import SearchInput from '../components/SearchInput';
+import { useLanguage } from '../context/useLanguage';
+import { localizedName } from '../context/languageNames';
 
-// Public page: shows the last featured bundle a signed-in player loaded, so no
-// login is needed to look at it.
+type Tab = 'featured' | 'history';
+const PAGE = 36;
+
+function HistoryCard({ bundle }: { bundle: BundleHistoryEntry }) {
+  const { localizedNames } = useLanguage();
+  const name = localizedName(bundle.uuid, bundle.name, localizedNames);
+  return (
+    <article className="overflow-hidden rounded-lg border border-border bg-bg-card">
+      <div className="flex aspect-[16/10] items-center justify-center bg-bg-secondary/60">
+        {bundle.image ? (
+          <img src={bundle.image} alt={name} loading="lazy" decoding="async" className="h-full w-full object-contain" />
+        ) : (
+          <span className="text-xs text-text-secondary">No image</span>
+        )}
+      </div>
+      <div className="p-3">
+        <h3 className="truncate text-sm text-text-primary" style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 600 }}>
+          {name}
+        </h3>
+        {bundle.sub_text && <p className="text-[11px] uppercase tracking-wider text-text-secondary">{bundle.sub_text}</p>}
+        {bundle.items.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1">
+            {bundle.items.slice(0, 8).map((item) => (
+              <div key={item.uuid} className="h-9 w-14 rounded-sm bg-bg-secondary p-0.5" title={localizedName(item.uuid, item.name, localizedNames)}>
+                {item.display_icon && <img src={item.display_icon} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />}
+              </div>
+            ))}
+            {bundle.items.length > 8 && <span className="self-center text-[11px] text-text-secondary">+{bundle.items.length - 8}</span>}
+          </div>
+        )}
+      </div>
+    </article>
+  );
+}
+
+// Public page: the featured bundle (the last one a signed-in player loaded, so no login is needed to
+// look at it) and every bundle ever released.
 export default function BundlePage() {
+  const { language, localizedNames } = useLanguage();
+  const [tab, setTab] = useState<Tab>('featured');
   const [bundles, setBundles] = useState<Bundle[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [history, setHistory] = useState<BundleHistoryEntry[] | null>(null);
+  const [historyError, setHistoryError] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+  const [shown, setShown] = useState(PAGE);
 
   useEffect(() => {
     api
@@ -20,30 +64,101 @@ export default function BundlePage() {
       .finally(() => setLoading(false));
   }, []);
 
+  useEffect(() => {
+    if (tab !== 'history' || history) return;
+    api
+      .getAllBundles()
+      .then((res) => setHistory(res.bundles))
+      .catch((err) => setHistoryError(err instanceof Error ? err.message : 'Failed to load the bundles'));
+  }, [tab, history]);
+
+  const filtered = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!history) return [];
+    return q
+      ? history.filter((b) => `${b.name} ${localizedName(b.uuid, b.name, localizedNames)}`.toLowerCase().includes(q))
+      : history;
+  }, [history, query, localizedNames]);
+
+  const label = (en: string, zhTW: string, zhCN: string) => (language === 'en-US' ? en : language === 'zh-TW' ? zhTW : zhCN);
+
   return (
     <div className="min-h-dvh">
       <AppHeader />
 
       <main id="main" className="mx-auto max-w-6xl px-4 py-10">
-        <h2 className="font-display mb-6 text-xl uppercase tracking-[0.18em] text-text-primary">
-          Featured bundle
-        </h2>
-
-        {loading ? (
-          <BundleSkeleton />
-        ) : error ? (
-          <p className="py-20 text-center text-accent-red">{error}</p>
-        ) : bundles.length === 0 ? (
-          <p className="mx-auto max-w-md py-20 text-center text-sm leading-relaxed text-text-secondary">
-            The featured bundle isn't available right now. It shows up here after anyone signs in and
-            opens the store.
-          </p>
-        ) : (
-          <div className="space-y-4">
-            {bundles.map((bundle) => (
-              <BundleCard key={bundle.uuid} bundle={bundle} />
+        <div className="mb-6 flex flex-wrap items-center gap-3">
+          <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">{label('Bundles', '套裝', '套装')}</h2>
+          <div className="flex gap-2" role="tablist">
+            {([['featured', label('Featured', '精選', '精选')], ['history', label('All bundles', '歷史套裝', '历史套装')]] as const).map(([id, text]) => (
+              <button
+                key={id}
+                type="button"
+                role="tab"
+                aria-selected={tab === id}
+                onClick={() => setTab(id)}
+                className={`rounded-sm border px-3 py-1.5 text-xs font-semibold transition-colors ${
+                  tab === id ? 'border-accent-red/70 bg-accent-red/10 text-text-primary' : 'border-border text-text-secondary hover:text-text-primary'
+                }`}
+              >
+                {text}
+              </button>
             ))}
           </div>
+        </div>
+
+        {tab === 'featured' ? (
+          loading ? (
+            <BundleSkeleton />
+          ) : error ? (
+            <p className="py-20 text-center text-accent-red">{error}</p>
+          ) : bundles.length === 0 ? (
+            <p className="mx-auto max-w-md py-20 text-center text-sm leading-relaxed text-text-secondary">
+              The featured bundle isn't available right now. It shows up here after anyone signs in and
+              opens the store.
+            </p>
+          ) : (
+            <div className="space-y-4">
+              {bundles.map((bundle) => (
+                <BundleCard key={bundle.uuid} bundle={bundle} />
+              ))}
+            </div>
+          )
+        ) : historyError ? (
+          <p className="py-20 text-center text-accent-red">{historyError}</p>
+        ) : !history ? (
+          <BundleSkeleton />
+        ) : (
+          <>
+            <div className="mb-5 flex flex-wrap items-center gap-3">
+              <SearchInput
+                value={query}
+                onChange={(v) => {
+                  setQuery(v);
+                  setShown(PAGE);
+                }}
+                placeholder={label('Search bundles...', '搜尋套裝...', '搜索套装...')}
+                className="rounded-sm border border-border bg-bg-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors placeholder:text-text-secondary/50 focus:border-accent-red"
+              />
+              <span className="text-xs text-text-secondary">{filtered.length} {label('bundles', '個套裝', '个套装')}</span>
+            </div>
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+              {filtered.slice(0, shown).map((bundle) => (
+                <HistoryCard key={bundle.uuid} bundle={bundle} />
+              ))}
+            </div>
+            {filtered.length > shown && (
+              <div className="mt-6 text-center">
+                <button
+                  type="button"
+                  onClick={() => setShown((n) => n + PAGE)}
+                  className="rounded-sm border border-border bg-bg-secondary px-5 py-2 text-xs font-semibold uppercase tracking-widest text-text-secondary transition-colors hover:border-accent-red hover:text-text-primary"
+                >
+                  {label('Show more', '顯示更多', '显示更多')}
+                </button>
+              </div>
+            )}
+          </>
         )}
       </main>
     </div>
