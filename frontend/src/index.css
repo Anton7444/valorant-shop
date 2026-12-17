@@ -367,10 +367,3 @@ button:not(:disabled):not(.no-press):active {
     opacity: 1;
   }
 }
-
-/* Chinese text: wide letter-spacing (made for capital Latin letters) pulls the characters apart and
-   makes the text look blurry, so keep it tight. */
-:lang(zh-TW) [class*="tracking-"],
-:lang(zh-CN) [class*="tracking-"] {
-  letter-spacing: 0.03em;
-}
