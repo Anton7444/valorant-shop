@@ -292,7 +292,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
 
   return (
     <li
-      className="card-motion card-spotlight overflow-hidden rounded-lg border border-border bg-bg-card"
+      className="card-motion card-motion-flat card-spotlight overflow-hidden rounded-lg border border-border bg-bg-card"
       onPointerMove={trackPointer}
       style={staggerStyle(index < 20 ? 6 + index : 0)}
     >
