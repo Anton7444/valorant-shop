@@ -5,6 +5,7 @@ import { useAuth } from '../hooks/useAuth';
 import * as api from '../api/client';
 import type { MatchSummary, PlayerRow, ProfileResponse } from '../types';
 import { useWeapons } from '../hooks/useWeapons';
+import { useBackgroundBrightness } from '../utils/backgroundArt';
 import { useRankIcons } from '../hooks/useRankIcons';
 import { useLanguage } from '../context/useLanguage';
 import { localizedName } from '../context/languageNames';
@@ -259,8 +260,42 @@ function Scoreboard({ match }: { match: MatchSummary }) {
   );
 }
 
+/* Rank change of a ranked match: the rank badge in a ring that fills to the rating after the match,
+   a green up / red down arrow on top and the points gained or lost. */
+function RankChange({ rr, rank, after }: { rr: number; rank?: string | null; after?: number | null }) {
+  const icons = useRankIcons();
+  const icon = rank ? icons[rank.toLowerCase()] : undefined;
+  const color = rr > 0 ? '#34d399' : rr < 0 ? '#fb7185' : '#cbd5e1';
+  const radius = 19;
+  const circumference = 2 * Math.PI * radius;
+  const filled = after != null ? Math.min(1, Math.max(0, after / 100)) : 1;
+  return (
+    <div className="flex shrink-0 items-center gap-1.5" title={rank ? `${rank}${after != null ? ` · ${after} RR` : ''}` : undefined}>
+      <div className="relative h-12 w-12">
+        <svg viewBox="0 0 48 48" className="h-full w-full -rotate-90" aria-hidden="true">
+          <circle cx="24" cy="24" r={radius} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="3" />
+          <circle
+            cx="24" cy="24" r={radius} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round"
+            strokeDasharray={`${circumference * filled} ${circumference}`}
+          />
+        </svg>
+        {icon && <img src={icon} alt={rank ?? ''} className="absolute inset-[9px] h-[30px] w-[30px] object-contain" />}
+        <svg viewBox="0 0 12 12" className="absolute -top-1 left-1/2 h-3.5 w-3.5 -translate-x-1/2 rounded-full bg-slate-950 p-px" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d={rr >= 0 ? 'M2.5 7.5L6 4l3.5 3.5' : 'M2.5 4.5L6 8l3.5-3.5'} />
+        </svg>
+      </div>
+      <div className="leading-none">
+        <div className="text-xl font-bold tabular-nums" style={{ color }}>{rr > 0 ? '+' : ''}{rr}</div>
+        <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-300">RR</div>
+      </div>
+    </div>
+  );
+}
+
 function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
   const { localizedNames } = useLanguage();
+  const artBrightness = useBackgroundBrightness();
+  const me = match.players.find((p) => p.is_me);
   // Modes without round wins (e.g. Ability Draft Arena) report 0:0 for everyone.
   const noRounds = match.rounds_won === 0 && match.rounds_lost === 0;
   const result = noRounds ? 'Match' : match.won === true ? 'Win' : match.won === false ? 'Loss' : 'Draw';
@@ -304,15 +339,15 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
       >
         {mapArt && (
           <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-            <img src={mapArt} loading="lazy" decoding="async" fetchPriority="low" alt="" className="h-full w-full object-cover" onError={(event) => { event.currentTarget.hidden = true; }} />
+            <img src={mapArt} loading="lazy" decoding="async" fetchPriority="low" alt="" className="h-full w-full object-cover" style={{ opacity: artBrightness / 100 }} onError={(event) => { event.currentTarget.hidden = true; }} />
             <span className="absolute inset-0 bg-[linear-gradient(90deg,#0b1521eb_0%,#0b1521bc_28%,#0b152152_53%,#0b1521d9_78%,#0b1521f2_100%)] max-sm:bg-black/35" />
           </span>
         )}
         <div className="h-10 w-0.5 shrink-0 self-stretch rounded-full" style={{ backgroundColor: color }} />
         {match.agent_icon ? (
-          <img src={match.agent_icon} alt={agent} loading="lazy" className="h-12 w-12 shrink-0 rounded-sm bg-bg-secondary object-cover" />
+          <img src={match.agent_icon} alt={agent} loading="lazy" className="h-12 w-12 shrink-0 rounded-sm bg-black/35 object-cover" />
         ) : (
-          <div className="h-12 w-12 shrink-0 rounded-sm bg-bg-secondary" />
+          <div className="h-12 w-12 shrink-0 rounded-sm bg-black/35" />
         )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -322,11 +357,6 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
             {!noRounds && match.rounds_won !== null && match.rounds_lost !== null && (
               <span className="text-sm font-semibold text-text-primary">
                 {match.rounds_won} : {match.rounds_lost}
-              </span>
-            )}
-            {rr != null && (
-              <span className={`rounded bg-slate-950/75 px-1.5 py-0.5 text-xs font-bold tabular-nums ${rr > 0 ? 'text-emerald-300' : rr < 0 ? 'text-rose-300' : 'text-slate-200'}`}>
-                {rr > 0 ? '+' : ''}{rr} RR
               </span>
             )}
           </div>
@@ -339,6 +369,21 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
           <div>{new Date(match.started_at).toLocaleString()}</div>
           <div>{minutes} min</div>
         </div>
+        {rr != null && <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} />}
+        {me && !noRounds && (
+          <div className="hidden shrink-0 items-center gap-4 text-center md:flex">
+            {[
+              ['ACS', me.acs],
+              ['ADR', me.adr.toFixed(0)],
+              ['HS%', `${me.hs_pct}%`],
+            ].map(([label, value]) => (
+              <div key={label}>
+                <div className="text-sm font-bold tabular-nums text-text-primary">{value}</div>
+                <div className="text-[10px] uppercase tracking-wider text-slate-300">{label}</div>
+              </div>
+            ))}
+          </div>
+        )}
         <div className="shrink-0 text-right">
           <div className="text-sm font-semibold text-text-primary">
             {match.kills} / {match.deaths} / {match.assists}
@@ -473,7 +518,7 @@ function PerformanceSection({
                 <div key={role} className="rounded-lg border border-border bg-bg-card p-3">
                   <div className="flex items-center gap-2">
                     {r.icon && <img src={r.icon} alt={roleLabel(role)} title={roleLabel(role)} className="h-8 w-8 object-contain" />}
-                    {!r.icon && <span className="text-sm font-semibold text-text-primary">{roleLabel(role)}</span>}
+                    <span className="text-sm font-semibold text-text-primary">{roleLabel(role)}</span>
                     <span className="flex-1" />
                     <span className="text-xs text-text-secondary">{r.games} games</span>
                   </div>

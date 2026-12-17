@@ -298,30 +298,12 @@ def get_weapon_cost(name: str) -> int:
     return _weapon_cost.get(name, 0)
 
 
-_bundle_art: dict[str, str] | None = None
-
-
 def get_skin_background(skin: dict) -> str:
-    """Background art for a skin card: the skin's own wallpaper, else the art of its collection's bundle.
+    """Background art for a skin card: the skin's own wallpaper (valorant-api has one for about 440 skins).
 
-    valorant-api links neither to the bundle, so the collection is found by name: a skin is called
-    "<collection> <weapon>" and its bundle "<collection> Collection".
+    Bundle art is not used as a fallback: it shows the bundle's weapons, which looks wrong behind the card's own picture.
     """
-    global _bundle_art
-    if skin.get("wallpaper"):
-        return skin["wallpaper"]
-    if _bundle_art is None or len(_bundle_art) < len(_bundles) // 2:
-        _bundle_art = {}
-        for b in _bundles.values():
-            name = b["displayName"].lower().strip()
-            if b["displayIcon"]:
-                _bundle_art[name] = b["displayIcon"]
-                _bundle_art[name.removesuffix(" collection")] = b["displayIcon"]
-    name = skin.get("displayName", "").strip()
-    weapon = _skin_weapon.get(skin.get("uuid", "").lower(), "")
-    if weapon and name.lower().endswith(weapon.lower()):
-        name = name[: -len(weapon)].strip()
-    return _bundle_art.get(name.lower(), "") if name else ""
+    return skin.get("wallpaper") or ""
 
 
 def get_skin_weapon(skin_uuid: str) -> str:

@@ -161,6 +161,8 @@ export interface MatchSummary {
   match_id: string;
   map_uuid: string | null;
   rr_change?: number | null;
+  rank_after?: string | null;
+  rr_after?: number | null;
   map_name: string;
   queue: string;
   head_hits?: number;
