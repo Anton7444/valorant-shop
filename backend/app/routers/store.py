@@ -76,6 +76,8 @@ async def daily_store(session: SessionData = Depends(get_session)) -> DailyStore
         # Ownership is a nice-to-have overlay; never fail the store over it.
         logger.warning("Could not fetch entitlements; skipping owned markers")
         owned_ids = frozenset()
+    # keep the store price list fresh for the bundle pages (cached for hours, so this is almost always free)
+    asyncio.create_task(storefront.fetch_price_index(session.access_token, session.entitlements_token, session.shard))
     return await storefront.get_daily_store(raw, owned_ids)
 
 
