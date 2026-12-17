@@ -53,7 +53,7 @@ export default function BundleDetailPage() {
                     <span className="text-text-secondary">{label('Skins total', '皮膚合計', '皮肤合计')}</span>
                     <CurrencyIcon kind="vp" className="h-5 w-5" />
                     <span className="font-bold tabular-nums">
-                      {bundle.all_priced ? '' : '≥ '}
+                      {bundle.total_estimated ? '≈ ' : ''}{bundle.all_priced ? '' : '≥ '}
                       {bundle.total_price.toLocaleString()}
                     </span>
                     <span className="text-xs text-text-secondary">VP</span>
@@ -73,10 +73,10 @@ export default function BundleDetailPage() {
                       skin.price != null ? (
                         <span className="inline-flex items-center gap-1 align-middle text-text-primary">
                           <CurrencyIcon kind="vp" className="h-3.5 w-3.5" />
-                          {skin.price.toLocaleString()}
+                          {skin.price_estimated ? '≈ ' : ''}{skin.price.toLocaleString()}
                         </span>
                       ) : (
-                        <span title={label('Price varies or is not known', '價格不固定或未知', '价格不固定或未知')}>—</span>
+                        <span title={label('Price not known', '價格未知', '价格未知')}>—</span>
                       )
                     }
                   />
@@ -88,15 +88,6 @@ export default function BundleDetailPage() {
                   'The game data lists no skins for this pack (it may hold accessories or be a team capsule).',
                   '遊戲資料沒有列出這個套裝的皮膚（可能是配件包或戰隊膠囊）。',
                   '游戏数据没有列出这个套装的皮肤（可能是配件包或战队胶囊）。',
-                )}
-              </p>
-            )}
-            {bundle.skins.length > 0 && (
-              <p className="mt-4 text-xs text-text-secondary">
-                {label(
-                  'Prices: from the store while the skin is sold, otherwise Riot\'s fixed price for Select, Deluxe and Premium editions. Ultra, Exclusive and knives vary, shown as —.',
-                  '價格：商店有賣時用商店價格，否則用 Riot 的固定版本價（Select、Deluxe、Premium）。Ultra、Exclusive 和刀的價格不固定，顯示為 —。',
-                  '价格：商店有售时用商店价格，否则用 Riot 的固定版本价（Select、Deluxe、Premium）。Ultra、Exclusive 和刀的价格不固定，显示为 —。',
                 )}
               </p>
             )}
