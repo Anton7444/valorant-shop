@@ -150,6 +150,7 @@ function BundleItemTile({ item, index }: { item: BundleItem; index: number }) {
           chromas={colors}
           fallbackIcon={item.display_icon}
           name={name}
+          skinUuid={item.uuid}
           originRect={videoOrigin}
           onClose={() => setVideoOrigin(null)}
         />

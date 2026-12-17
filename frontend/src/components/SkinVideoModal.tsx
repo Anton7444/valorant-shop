@@ -1,4 +1,6 @@
 import LimitedBadge from './LimitedBadge';
+import { Link, useLocation } from 'react-router-dom';
+import { useBundleOfSkin } from '../hooks/useBundleOfSkin';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { SkinChroma, SkinLevel } from '../types';
@@ -22,6 +24,8 @@ interface SkinVideoModalProps {
   name: string;
   /** Show the gold "Limited Edition" tag next to the name. */
   limited?: boolean;
+  /** The skin's uuid: lets the preview link to the bundle page the skin belongs to. */
+  skinUuid?: string;
   originRect: OriginRect;
   onClose: () => void;
 }
@@ -34,8 +38,10 @@ const FOOTER_HEIGHT = 52;
 const COMPACT_WIDTH = 640;
 const COMPACT_ROW = 36;
 
-export default function SkinVideoModal({ levels, chromas = [], initialColor = 0, fallbackIcon, name, limited = false, originRect, onClose }: SkinVideoModalProps) {
-  const { localizedNames } = useLanguage();
+export default function SkinVideoModal({ levels, chromas = [], initialColor = 0, fallbackIcon, name, limited = false, skinUuid, originRect, onClose }: SkinVideoModalProps) {
+  const bundleId = useBundleOfSkin(skinUuid);
+  const { pathname } = useLocation();
+  const { localizedNames, language } = useLanguage();
   const rect = originRect;
   const viaServer = useVideoViaServer();
   const [phase, setPhase] = useState<'entering' | 'open' | 'closing'>('entering');
@@ -197,6 +203,15 @@ export default function SkinVideoModal({ levels, chromas = [], initialColor = 0,
               {mediaTitle}
             </h3>
             {limited && <LimitedBadge className="shrink-0" />}
+            {bundleId && pathname !== `/bundle/${bundleId}` && (
+              <Link
+                to={`/bundle/${bundleId}`}
+                onClick={onClose}
+                className="shrink-0 rounded-sm border border-border px-2 py-0.5 text-[11px] font-semibold text-text-secondary transition-colors hover:border-accent-red hover:text-text-primary"
+              >
+                {language === 'en-US' ? 'Bundle ›' : language === 'zh-TW' ? '前往套裝 ›' : '前往套装 ›'}
+              </Link>
+            )}
           </div>
 
           {(hasColors || showThumbStrip) && (
