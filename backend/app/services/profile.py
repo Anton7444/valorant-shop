@@ -399,7 +399,10 @@ async def _add_rank_changes(
                     if type(row.get("MatchStartTime")) is int and row["MatchStartTime"] > 0:
                         times.append(row["MatchStartTime"])
                     mid = str(row.get("MatchID", "")).lower()
-                    delta = row.get("RankedRatingEarnedThisMatch")
+                    # Riot's field is "RankedRatingEarned"; the longer name is kept in case it is the one in use.
+                    delta = row.get("RankedRatingEarned")
+                    if type(delta) is not int:
+                        delta = row.get("RankedRatingEarnedThisMatch")
                     if mid in missing and type(delta) is int:
                         match = missing.pop(mid)
                         match.rr_change = delta
@@ -410,6 +413,8 @@ async def _add_rank_changes(
                         if type(rating) is int:
                             match.rr_after = rating
                         updated.append(match)
+                if rows and not any(type(r.get("RankedRatingEarned")) is int or type(r.get("RankedRatingEarnedThisMatch")) is int for r in rows if isinstance(r, dict)):
+                    logger.warning("competitiveupdates rows have no rating change; keys: %s", sorted(rows[0]) if isinstance(rows[0], dict) else rows[0])
                 if not missing or len(rows) < MATCH_COUNT:
                     break
                 if times and min(times) < min(m.started_at for m in missing.values()):
