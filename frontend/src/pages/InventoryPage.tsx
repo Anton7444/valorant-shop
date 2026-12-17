@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import * as api from '../api/client';
-import type { OwnedSkin } from '../types';
+import type { InventoryResponse, OwnedSkin } from '../types';
 import { useLanguage } from '../context/useLanguage';
 import AppHeader from '../components/AppHeader';
 import SearchInput from '../components/SearchInput';
@@ -10,15 +10,17 @@ import { CardGridSkeleton, FiltersSkeleton } from '../components/Skeletons';
 import SkinFilters from '../components/SkinFilters';
 import { filterSkins, sortSkins, tiersOf, toggle } from '../utils/skinFilters';
 import SkinCollectionCard from '../components/SkinCollectionCard';
+import CurrencyIcon from '../components/CurrencyIcon';
 
 export default function InventoryPage() {
   const { dispatch } = useAuth();
   const navigate = useNavigate();
-  const { localizedNames } = useLanguage();
+  const { localizedNames, language } = useLanguage();
   const [skins, setSkins] = useState<OwnedSkin[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [weapons, setWeapons] = useState<string[]>([]);
+  const [totals, setTotals] = useState<Pick<InventoryResponse, 'value_vp' | 'rp_used' | 'estimated_count' | 'unpriced_count'> | null>(null);
   const [query, setQuery] = useState('');
   const [weaponFilter, setWeaponFilter] = useState<Set<string>>(new Set());
   const [tierFilter, setTierFilter] = useState<Set<string>>(new Set());
@@ -29,6 +31,7 @@ export default function InventoryPage() {
       .then((res) => {
         setSkins(res.skins);
         setWeapons(res.weapons ?? []);
+        setTotals({ value_vp: res.value_vp, rp_used: res.rp_used, estimated_count: res.estimated_count, unpriced_count: res.unpriced_count });
       })
       .catch((err) => {
         const message = err instanceof Error ? err.message : 'Failed to load inventory';
@@ -66,6 +69,36 @@ export default function InventoryPage() {
             className="rounded-sm border border-border bg-bg-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors placeholder:text-text-secondary/50 focus:border-accent-red"
           />
         </div>
+
+        {!loading && !error && totals?.value_vp != null && (
+          <div className="mb-6 grid grid-cols-3 gap-3 rounded-lg border border-border bg-bg-card p-3 text-center sm:text-left">
+            <div>
+              <div className="text-[11px] uppercase tracking-wider text-text-secondary">{language === 'en-US' ? 'Inventory value' : language === 'zh-TW' ? '庫存價值' : '库存价值'}</div>
+              <div
+                className="mt-1 flex items-center justify-center gap-1.5 text-lg font-bold text-text-primary sm:justify-start"
+                title={
+                  totals.estimated_count || totals.unpriced_count
+                    ? `${totals.estimated_count ?? 0} priced by edition, ${totals.unpriced_count ?? 0} without a price`
+                    : undefined
+                }
+              >
+                <CurrencyIcon kind="vp" className="h-5 w-5" />
+                {totals.estimated_count || totals.unpriced_count ? '≈ ' : ''}{totals.value_vp.toLocaleString()}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] uppercase tracking-wider text-text-secondary">{language === 'en-US' ? 'RP used' : language === 'zh-TW' ? '已用R點' : '已用R点'}</div>
+              <div className="mt-1 flex items-center justify-center gap-1.5 text-lg font-bold text-text-primary sm:justify-start">
+                <CurrencyIcon kind="rp" className="h-5 w-5" />
+                {(totals.rp_used ?? 0).toLocaleString()}
+              </div>
+            </div>
+            <div>
+              <div className="text-[11px] uppercase tracking-wider text-text-secondary">{language === 'en-US' ? 'Skins' : language === 'zh-TW' ? '造型總數' : '皮肤总数'}</div>
+              <div className="mt-1 text-lg font-bold text-text-primary">{skins.length.toLocaleString()}</div>
+            </div>
+          </div>
+        )}
 
         {!loading && !error && (
           <SkinFilters

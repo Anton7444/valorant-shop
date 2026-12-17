@@ -1,3 +1,4 @@
+import CurrencyIcon from './CurrencyIcon';
 import { useEffect, useRef, useState } from 'react';
 import type { Bundle, BundleItem } from '../types';
 import { staggerStyle, trackPointer } from '../utils/spotlight';
@@ -91,9 +92,7 @@ export default function BundleCard({ bundle }: BundleCardProps) {
           </span>
         )}
         <span className="flex items-center gap-1 text-lg font-bold text-accent-red">
-          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 2L2 12l10 10 10-10L12 2zm0 3.5L18.5 12 12 18.5 5.5 12 12 5.5z" />
-          </svg>
+          <CurrencyIcon kind="vp" className="h-5 w-5" />
           {bundle.total_discounted_price.toLocaleString()} VP
         </span>
       </div>
@@ -133,9 +132,7 @@ function BundleItemTile({ item, index }: { item: BundleItem; index: number }) {
       </div>
       <p className="line-clamp-1 text-center text-xs text-text-primary">{name}</p>
       <div className="mt-1 flex items-center gap-1 text-xs text-text-secondary">
-        <svg className="h-2.5 w-2.5" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 2L2 12l10 10 10-10L12 2zm0 3.5L18.5 12 12 18.5 5.5 12 12 5.5z" />
-        </svg>
+        <CurrencyIcon kind="vp" className="h-3.5 w-3.5" />
         {item.discounted_price.toLocaleString()}
       </div>
       {videoOrigin && canPreview && (

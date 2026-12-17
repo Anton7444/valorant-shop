@@ -87,6 +87,10 @@ export interface CatalogResponse {
 export interface InventoryResponse {
   skins: OwnedSkin[];
   weapons?: string[];
+  value_vp?: number | null;
+  rp_used?: number | null;
+  estimated_count?: number;
+  unpriced_count?: number;
 }
 
 export interface BundleItem {

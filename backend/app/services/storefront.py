@@ -353,10 +353,10 @@ async def get_featured_bundle(raw_storefront: dict) -> BundleResponse:
 
 
 async def fetch_owned_skin_level_ids(
-    access_token: str, entitlements_token: str, puuid: str, shard: str
+    access_token: str, entitlements_token: str, puuid: str, shard: str, item_type: str = ITEM_TYPE_SKIN
 ) -> frozenset[str]:
-    """Fetch the UUIDs of every skin level the player owns (lowercased)."""
-    url = f"https://pd.{shard}.a.pvp.net/store/v1/entitlements/{puuid}/{ITEM_TYPE_SKIN}"
+    """Fetch the UUIDs of every skin level (or, with `item_type`, colour variant) the player owns (lowercased)."""
+    url = f"https://pd.{shard}.a.pvp.net/store/v1/entitlements/{puuid}/{item_type}"
     async with httpx.AsyncClient(timeout=30.0) as client:
         resp = await client.get(url, headers=_riot_headers(access_token, entitlements_token))
         if not resp.is_success:
@@ -369,7 +369,58 @@ async def fetch_owned_skin_level_ids(
     return frozenset(e.get("ItemID", "").lower() for e in data.get("Entitlements", []))
 
 
-async def get_inventory(owned_ids: frozenset[str]) -> InventoryResponse:
+class PriceIndex:
+    """Store prices from Riot's offers list: item id (skin level / variant) -> VP or RP."""
+
+    def __init__(self, vp: dict[str, int], rp: dict[str, int]) -> None:
+        self.vp = vp
+        self.rp = rp
+
+
+_PRICE_TTL = 6 * 3600
+_prices: dict[str, tuple[float, PriceIndex]] = {}
+
+
+async def fetch_price_index(access_token: str, entitlements_token: str, shard: str) -> PriceIndex | None:
+    """Riot's list of everything sold in the store with its price (knives included). Cached for hours."""
+    cached = _prices.get(shard)
+    if cached and time.monotonic() - cached[0] < _PRICE_TTL:
+        return cached[1]
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            resp = await client.get(
+                f"https://pd.{shard}.a.pvp.net/store/v1/offers/", headers=_riot_headers(access_token, entitlements_token)
+            )
+            resp.raise_for_status()
+            offers = resp.json().get("Offers", [])
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("Store price list unavailable: %s", exc)
+        return cached[1] if cached else None
+    vp: dict[str, int] = {}
+    rp: dict[str, int] = {}
+    for offer in offers:
+        cost = offer.get("Cost") or {}
+        for reward in offer.get("Rewards") or []:
+            item = str(reward.get("ItemID", "")).lower()
+            if not item:
+                continue
+            if cost.get(VP_CURRENCY_ID):
+                vp[item] = int(cost[VP_CURRENCY_ID])
+            if cost.get(RADIANITE_CURRENCY_ID):
+                rp[item] = int(cost[RADIANITE_CURRENCY_ID])
+    logger.info("store price list: %d offers, %d VP prices, %d RP prices", len(offers), len(vp), len(rp))
+    index = PriceIndex(vp, rp)
+    _prices[shard] = (time.monotonic(), index)
+    return index
+
+
+# Typical VP price of a non-melee skin by edition, for skins that are no longer sold (so have no offer).
+_EDITION_VP = {"select": 875, "deluxe": 1275, "premium": 1775, "exclusive": 2175, "ultra": 2475}
+
+
+async def get_inventory(
+    owned_ids: frozenset[str], prices: PriceIndex | None = None, owned_variant_ids: frozenset[str] = frozenset()
+) -> InventoryResponse:
     """Resolve owned skin level UUIDs into unique owned skins."""
     skins: dict[str, OwnedSkin] = {}
     for level_id in owned_ids:
@@ -403,7 +454,24 @@ async def get_inventory(owned_ids: frozenset[str]) -> InventoryResponse:
         )
     owned = sorted(skins.values(), key=lambda s: s.name.lower())
     weapons = sorted({s.weapon for s in owned if s.weapon}, key=weapon_rank)
-    return InventoryResponse(skins=owned, weapons=weapons)
+    value_vp = rp_used = None
+    estimated = unpriced = 0
+    if prices is not None:
+        value_vp = 0
+        for skin in owned:
+            ids = [lv.uuid.lower() for lv in skin.levels] + [skin.uuid.lower()]
+            price = next((prices.vp[i] for i in ids if i in prices.vp), 0)
+            if not price and skin.weapon != "Melee":
+                price = _EDITION_VP.get(skin.content_tier_name.lower().split()[0], 0)
+                estimated += 1 if price else 0
+            if not price:
+                unpriced += 1
+            value_vp += price
+        rp_used = sum(prices.rp.get(i, 0) for i in owned_ids) + sum(prices.rp.get(i, 0) for i in owned_variant_ids)
+    return InventoryResponse(
+        skins=owned, weapons=weapons, value_vp=value_vp, rp_used=rp_used,
+        estimated_count=estimated, unpriced_count=unpriced,
+    )
 
 
 def weapon_rank(name: str) -> tuple[int, int, str]:
