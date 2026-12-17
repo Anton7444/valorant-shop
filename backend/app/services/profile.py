@@ -374,7 +374,7 @@ async def _add_rank_changes(
     """Match individual Riot rating updates by ID, including previously cached games."""
     missing = {
         m.match_id.lower(): m for m in matches
-        if m.match_id and m.queue.lower() == "competitive" and m.rr_change is None
+        if m.match_id and m.queue.lower() == "competitive" and (m.rr_change is None or m.rank_after is None)
     }
     if not missing:
         return
@@ -403,6 +403,12 @@ async def _add_rank_changes(
                     if mid in missing and type(delta) is int:
                         match = missing.pop(mid)
                         match.rr_change = delta
+                        tier = row.get("TierAfterUpdate")
+                        rating = row.get("RankedRatingAfterUpdate")
+                        if type(tier) is int and tier >= 3:
+                            match.rank_after = _rank_name(tier)
+                        if type(rating) is int:
+                            match.rr_after = rating
                         updated.append(match)
                 if not missing or len(rows) < MATCH_COUNT:
                     break

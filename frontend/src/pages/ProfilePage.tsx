@@ -260,6 +260,38 @@ function Scoreboard({ match }: { match: MatchSummary }) {
   );
 }
 
+/* Rank change of a ranked match: the rank badge in a ring that fills to the rating after the match,
+   a green up / red down arrow on top and the points gained or lost. */
+function RankChange({ rr, rank, after }: { rr: number; rank?: string | null; after?: number | null }) {
+  const icons = useRankIcons();
+  const icon = rank ? icons[rank.toLowerCase()] : undefined;
+  const color = rr > 0 ? '#34d399' : rr < 0 ? '#fb7185' : '#cbd5e1';
+  const radius = 19;
+  const circumference = 2 * Math.PI * radius;
+  const filled = after != null ? Math.min(1, Math.max(0, after / 100)) : 1;
+  return (
+    <div className="flex shrink-0 items-center gap-1.5" title={rank ? `${rank}${after != null ? ` · ${after} RR` : ''}` : undefined}>
+      <div className="relative h-12 w-12">
+        <svg viewBox="0 0 48 48" className="h-full w-full -rotate-90" aria-hidden="true">
+          <circle cx="24" cy="24" r={radius} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="3" />
+          <circle
+            cx="24" cy="24" r={radius} fill="none" stroke={color} strokeWidth="3" strokeLinecap="round"
+            strokeDasharray={`${circumference * filled} ${circumference}`}
+          />
+        </svg>
+        {icon && <img src={icon} alt={rank ?? ''} className="absolute inset-[9px] h-[30px] w-[30px] object-contain" />}
+        <svg viewBox="0 0 12 12" className="absolute -top-1 left-1/2 h-3.5 w-3.5 -translate-x-1/2 rounded-full bg-slate-950 p-px" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d={rr >= 0 ? 'M2.5 7.5L6 4l3.5 3.5' : 'M2.5 4.5L6 8l3.5-3.5'} />
+        </svg>
+      </div>
+      <div className="leading-none">
+        <div className="text-xl font-bold tabular-nums" style={{ color }}>{rr > 0 ? '+' : ''}{rr}</div>
+        <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-300">RR</div>
+      </div>
+    </div>
+  );
+}
+
 function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
   const { localizedNames } = useLanguage();
   const artBrightness = useBackgroundBrightness();
@@ -327,11 +359,6 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
                 {match.rounds_won} : {match.rounds_lost}
               </span>
             )}
-            {rr != null && (
-              <span className={`rounded bg-slate-950/75 px-1.5 py-0.5 text-xs font-bold tabular-nums ${rr > 0 ? 'text-emerald-300' : rr < 0 ? 'text-rose-300' : 'text-slate-200'}`}>
-                {rr > 0 ? '+' : ''}{rr} RR
-              </span>
-            )}
           </div>
           <div className="text-xs text-slate-200 sm:truncate">
             <span className="block truncate sm:inline">{mapName}{match.agent_uuid && ` · ${agent}`}</span>
@@ -342,6 +369,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
           <div>{new Date(match.started_at).toLocaleString()}</div>
           <div>{minutes} min</div>
         </div>
+        {rr != null && <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} />}
         {me && !noRounds && (
           <div className="hidden shrink-0 items-center gap-4 text-center md:flex">
             {[

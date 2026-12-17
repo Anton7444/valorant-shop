@@ -53,6 +53,8 @@ class MatchSummary(BaseModel):
     match_id: str
     map_uuid: str | None = None
     rr_change: int | None = None
+    rank_after: str | None = None  # rank name after the match, e.g. "Gold 2" (competitive only)
+    rr_after: int | None = None  # rating points (0-99) after the match
     map_name: str
     queue: str
     head_hits: int = 0
