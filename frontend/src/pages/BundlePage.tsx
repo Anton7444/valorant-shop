@@ -101,7 +101,7 @@ export default function BundlePage() {
         <div className="mb-6 flex flex-wrap items-center gap-3">
           <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">{label('Bundles', '套裝', '套装')}</h2>
           <div className="flex gap-2" role="tablist">
-            {([['featured', label('Featured', '精選', '精选')], ['history', label('All bundles', '歷史套裝', '历史套装')]] as const).map(([id, text]) => (
+            {([['featured', label('On sale now', '當前上架', '当前上架')], ['history', label('All bundles', '歷史套裝', '历史套装')]] as const).map(([id, text]) => (
               <button
                 key={id}
                 type="button"
