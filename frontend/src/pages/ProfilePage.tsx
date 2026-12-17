@@ -365,26 +365,26 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
             <span className="hidden sm:inline"> · </span>{queueLabel(match.queue)}
           </div>
         </div>
-        <div className="hidden text-right text-xs text-slate-200 sm:block">
+        <div className="hidden w-40 shrink-0 text-right text-xs text-slate-200 sm:block">
           <div>{new Date(match.started_at).toLocaleString()}</div>
           <div>{minutes} min</div>
         </div>
-        {rr != null && <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} />}
-        {me && !noRounds && (
-          <div className="hidden shrink-0 items-center gap-4 text-center md:flex">
-            {[
+        {/* Fixed-width columns so every row lines up, whatever the mode or the numbers */}
+        <div className="shrink-0 md:w-24">{rr != null && <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} />}</div>
+        <div className="hidden w-[8.5rem] shrink-0 items-center justify-between text-center md:flex">
+          {me && !noRounds &&
+            [
               ['ACS', me.acs],
               ['ADR', me.adr.toFixed(0)],
               ['HS%', `${me.hs_pct}%`],
             ].map(([label, value]) => (
-              <div key={label}>
+              <div key={label} className="w-10">
                 <div className="text-sm font-bold tabular-nums text-text-primary">{value}</div>
                 <div className="text-[10px] uppercase tracking-wider text-slate-300">{label}</div>
               </div>
             ))}
-          </div>
-        )}
-        <div className="shrink-0 text-right">
+        </div>
+        <div className="w-24 shrink-0 text-right">
           <div className="text-sm font-semibold text-text-primary">
             {match.kills} / {match.deaths} / {match.assists}
           </div>
