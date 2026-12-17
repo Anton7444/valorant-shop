@@ -1,3 +1,4 @@
+import LimitedBadge from './LimitedBadge';
 import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import type { SkinChroma, SkinLevel } from '../types';
@@ -19,6 +20,8 @@ interface SkinVideoModalProps {
   initialColor?: number;
   fallbackIcon: string;
   name: string;
+  /** Show the gold "Limited Edition" tag next to the name. */
+  limited?: boolean;
   originRect: OriginRect;
   onClose: () => void;
 }
@@ -31,7 +34,7 @@ const FOOTER_HEIGHT = 52;
 const COMPACT_WIDTH = 640;
 const COMPACT_ROW = 36;
 
-export default function SkinVideoModal({ levels, chromas = [], initialColor = 0, fallbackIcon, name, originRect, onClose }: SkinVideoModalProps) {
+export default function SkinVideoModal({ levels, chromas = [], initialColor = 0, fallbackIcon, name, limited = false, originRect, onClose }: SkinVideoModalProps) {
   const { localizedNames } = useLanguage();
   const rect = originRect;
   const viaServer = useVideoViaServer();
@@ -186,12 +189,15 @@ export default function SkinVideoModal({ levels, chromas = [], initialColor = 0,
           }`}
           style={{ height: footerHeight }}
         >
-          <h3
-            className="min-w-0 truncate text-sm text-text-primary"
-            style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 600 }}
-          >
-            {mediaTitle}
-          </h3>
+          <div className="flex min-w-0 items-center gap-2">
+            <h3
+              className="min-w-0 truncate text-sm text-text-primary"
+              style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 600 }}
+            >
+              {mediaTitle}
+            </h3>
+            {limited && <LimitedBadge className="shrink-0" />}
+          </div>
 
           {(hasColors || showThumbStrip) && (
             <div
