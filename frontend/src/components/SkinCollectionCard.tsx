@@ -4,6 +4,8 @@ import { useLanguage } from '../context/useLanguage';
 import { localizedName } from '../context/languageNames';
 import { staggerStyle, trackPointer } from '../utils/spotlight';
 import SkinVideoModal from './SkinVideoModal';
+import LimitedBadge from './LimitedBadge';
+import { isLimitedEdition } from '../utils/limited';
 import ColorDots from './ColorDots';
 import SkinImage from './SkinImage';
 
@@ -72,6 +74,7 @@ export default function SkinCollectionCard({
         >
           {skin.content_tier_name}
         </span>
+        {isLimitedEdition(skin.name) && <LimitedBadge className="ml-1.5" />}
         {subtitle && <span className="ml-2 text-[11px] text-text-secondary">{subtitle}</span>}
       </div>
       {videoOrigin && canPreview && (
@@ -81,6 +84,7 @@ export default function SkinCollectionCard({
           initialColor={colorIndex}
           fallbackIcon={skin.display_icon}
           name={name}
+          limited={isLimitedEdition(skin.name)}
           originRect={videoOrigin}
           onClose={() => setVideoOrigin(null)}
         />
