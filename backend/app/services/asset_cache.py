@@ -62,6 +62,7 @@ def _index_with_levels(
             "uuid": uuid,
             "displayName": entry.get("displayName", ""),
             "displayIcon": entry.get(icon_field, "") or "",
+            "animation": entry.get("animationGif") or "",  # animated sprays only
         }
         store[uuid] = parsed
         for level in entry.get("levels", []):

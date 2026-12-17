@@ -67,6 +67,7 @@ class BundleItem(BaseModel):
     uuid: str
     name: str
     display_icon: str
+    animation: str = ""  # animated GIF version (some sprays)
     base_price: int
     discounted_price: int
     discount_percent: float
@@ -116,6 +117,7 @@ class AccessoryOffer(BaseModel):
     item_type: str  # "spray" | "buddy" | "card" | "title" | "other"
     name: str
     display_icon: str = ""
+    animation: str = ""  # animated GIF version (some sprays)
     cost: int
 
 

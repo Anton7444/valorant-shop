@@ -119,7 +119,7 @@ function AccessoryCard({ offer, index }: { offer: AccessoryOffer; index: number 
     >
       <div className="flex h-40 items-center justify-center bg-bg-secondary p-4">
         {offer.display_icon ? (
-          <img src={offer.display_icon} alt={name} loading="lazy" className="max-h-full max-w-full object-contain" />
+          <img src={offer.animation || offer.display_icon} alt={name} loading="lazy" className="max-h-full max-w-full object-contain" />
         ) : (
           <p className="text-center font-display text-lg uppercase tracking-wider text-text-primary">{name}</p>
         )}

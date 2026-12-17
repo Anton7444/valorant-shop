@@ -230,6 +230,7 @@ async def get_accessory_store(raw_storefront: dict) -> AccessoryStoreResponse:
             item_type=ACCESSORY_TYPE_NAMES.get(item_type_id.lower(), "other"),
             name=item["displayName"] if item else "Unknown",
             display_icon=(item.get("displayIcon", "") if item else "") or "",
+            animation=(item.get("animation", "") if item else "") or "",
             cost=cost,
         ))
 
@@ -327,6 +328,7 @@ async def get_featured_bundle(raw_storefront: dict) -> BundleResponse:
                 uuid=item_uuid,
                 name=item_name,
                 display_icon=item_icon,
+                animation=(item.get("animation", "") if item else "") or "",
                 alt_icons=(item.get("altIcons", []) if item else []),
                 chromas=_build_chromas(item),
                 base_price=base_price,
