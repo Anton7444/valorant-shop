@@ -28,6 +28,7 @@ class SkinOffer(BaseModel):
     owned: bool = False
     alt_icons: list[str] = []
     chromas: list[SkinChroma] = []
+    background: str = ""  # wallpaper / collection art for the card backdrop
 
 
 class OwnedSkin(BaseModel):
