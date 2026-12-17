@@ -9,6 +9,7 @@ import StorageSection from '../components/StorageSection';
 import { applyAccountSettings } from '../utils/accountSettings';
 import { setMetalCards, useMetalCards } from '../utils/metalCards';
 import { setSkinBackgrounds, useSkinBackgrounds } from '../utils/skinBackgrounds';
+import { setBackgroundBrightness, useBackgroundBrightness } from '../utils/backgroundArt';
 import { setVideoViaServer, useVideoViaServer } from '../utils/videoRoute';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -143,6 +144,7 @@ export default function SettingsPage() {
   const account = state.account;
   const metal = useMetalCards();
   const backgrounds = useSkinBackgrounds();
+  const brightness = useBackgroundBrightness();
   const viaServer = useVideoViaServer();
 
   const [cookies, setCookies] = useState('');
@@ -364,6 +366,23 @@ export default function SettingsPage() {
             checked={backgrounds}
             onChange={setSkinBackgrounds}
           />
+          <div className="py-2">
+            <label htmlFor="art-brightness" className="flex items-center justify-between text-sm text-text-primary">
+              <span>Background art brightness</span>
+              <span className="tabular-nums text-text-secondary">{brightness}%</span>
+            </label>
+            <p className="mb-2 text-xs text-text-secondary">How bright the map pictures in match history and the wallpapers on store cards are.</p>
+            <input
+              id="art-brightness"
+              type="range"
+              min={10}
+              max={100}
+              step={5}
+              value={brightness}
+              onChange={(e) => setBackgroundBrightness(Number(e.target.value))}
+              className="w-full accent-accent-red"
+            />
+          </div>
           <Toggle
             label="Load videos through the server"
             hint="Plays skin videos via this site's server instead of directly. Turn on if videos do not load on your network."
