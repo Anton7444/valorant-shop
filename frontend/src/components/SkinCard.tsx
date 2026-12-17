@@ -3,6 +3,7 @@ import SkinImage from './SkinImage';
 import ReflectiveLayer from './reflective/ReflectiveLayer';
 import { useMetalCards } from '../utils/metalCards';
 import { useSkinBackgrounds } from '../utils/skinBackgrounds';
+import { useBackgroundBrightness } from '../utils/backgroundArt';
 import { useRef, useState } from 'react';
 import type { SkinOffer } from '../types';
 import { useLanguage } from '../context/useLanguage';
@@ -38,6 +39,7 @@ interface SkinCardProps {
 export default function SkinCard({ skin, startRevealed = false, index = 0, discountedCost, discountPercent }: SkinCardProps) {
   const { localizedNames } = useLanguage();
   const metal = useMetalCards();
+  const artBrightness = useBackgroundBrightness();
   const showBackground = useSkinBackgrounds() && !!skin.background;
   const name = localizedName(skin.uuid, skin.name, localizedNames);
   const tierColor = getTierColor(skin.content_tier_name, skin.content_tier_color);
@@ -152,8 +154,9 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
                 {showBackground && (
                   <div
                     aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-55"
+                    className="pointer-events-none absolute inset-0 bg-cover bg-center"
                     style={{
+                      opacity: artBrightness / 100,
                       backgroundImage: `url(${skin.background})`,
                       maskImage: 'linear-gradient(to bottom, #000 55%, transparent)',
                       WebkitMaskImage: 'linear-gradient(to bottom, #000 55%, transparent)',
