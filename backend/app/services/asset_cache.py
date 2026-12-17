@@ -220,7 +220,7 @@ async def initialize() -> None:
         _titles[uuid] = {
             "uuid": uuid,
             # Titles are text-only cosmetics: no displayIcon exists for them.
-            "displayName": title.get("displayName") or title.get("titleText", ""),
+            "displayName": title.get("displayName") or title.get("titleText") or "",
             "displayIcon": "",
         }
 
@@ -336,7 +336,7 @@ def all_bundles() -> list[dict]:
     for skin in _skins.values():
         if not skin.get("contentTierUuid"):
             continue
-        name = skin.get("displayName", "").strip()
+        name = (skin.get("displayName") or "").strip()
         weapon = _skin_weapon.get(skin["uuid"], "")
         if weapon and name.lower().endswith(weapon.lower()):
             name = name[: -len(weapon)].strip()
@@ -344,7 +344,7 @@ def all_bundles() -> list[dict]:
             by_collection.setdefault(_collection_key(name), []).append(skin)
         if weapon in ("Melee", ""):
             # knives have their own names ("Ignite Fan"): file them under each leading part of the name too
-            words = skin.get("displayName", "").strip().split()
+            words = (skin.get("displayName") or "").strip().split()
             for n in range(1, len(words)):
                 by_collection.setdefault(_collection_key(" ".join(words[:n])), []).append(skin)
     # Accessories are named "<collection> Spray" / "Card" / "Buddy" / "Title" the same way
@@ -356,7 +356,7 @@ def all_bundles() -> list[dict]:
         ("title", _titles, ("title",)),
     ):
         for entry in store.values():
-            name = entry.get("displayName", "").strip()
+            name = (entry.get("displayName") or "").strip()
             for suffix in suffixes:
                 if name.lower().endswith(" " + suffix):
                     name = name[: -len(suffix) - 1].strip()
@@ -372,7 +372,7 @@ def all_bundles() -> list[dict]:
     result = []
     seen: set[tuple[str, tuple[str, ...], tuple[str, ...]]] = set()
     for b in reversed(list(_bundles.values())):
-        key = b["displayName"].lower().strip()
+        key = (b["displayName"] or "").lower().strip()
         skins = next((by_collection[k] for k in _bundle_keys(key) if k in by_collection), [])
         skins = list({sk["uuid"]: sk for sk in skins}.values())
         # valorant-api lists some bundles twice (same name, same skins): keep one
