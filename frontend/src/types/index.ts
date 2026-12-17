@@ -50,6 +50,7 @@ export interface SkinOffer {
   cost: number;
   levels: SkinLevel[];
   owned?: boolean;
+  background?: string;
 }
 
 export interface NightMarketOffer extends SkinOffer {

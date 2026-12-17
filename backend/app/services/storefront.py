@@ -163,6 +163,7 @@ async def _resolve_skin_offer(offer: dict, owned_ids: frozenset[str] = frozenset
         content_tier_color=tier_color,
         cost=cost,
         levels=levels,
+        background=asset_cache.get_skin_background(skin),
     )
 
 

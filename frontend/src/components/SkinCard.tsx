@@ -2,6 +2,7 @@ import CurrencyIcon from './CurrencyIcon';
 import SkinImage from './SkinImage';
 import ReflectiveLayer from './reflective/ReflectiveLayer';
 import { useMetalCards } from '../utils/metalCards';
+import { useSkinBackgrounds } from '../utils/skinBackgrounds';
 import { useRef, useState } from 'react';
 import type { SkinOffer } from '../types';
 import { useLanguage } from '../context/useLanguage';
@@ -37,6 +38,7 @@ interface SkinCardProps {
 export default function SkinCard({ skin, startRevealed = false, index = 0, discountedCost, discountPercent }: SkinCardProps) {
   const { localizedNames } = useLanguage();
   const metal = useMetalCards();
+  const showBackground = useSkinBackgrounds() && !!skin.background;
   const name = localizedName(skin.uuid, skin.name, localizedNames);
   const tierColor = getTierColor(skin.content_tier_name, skin.content_tier_color);
 
@@ -147,12 +149,23 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
                 className="relative flex aspect-video items-center justify-center p-4"
                 style={{ cursor: canPreview ? 'pointer' : 'default' }}
               >
+                {showBackground && (
+                  <div
+                    aria-hidden="true"
+                    className="pointer-events-none absolute inset-0 bg-cover bg-center opacity-55"
+                    style={{
+                      backgroundImage: `url(${skin.background})`,
+                      maskImage: 'linear-gradient(to bottom, #000 55%, transparent)',
+                      WebkitMaskImage: 'linear-gradient(to bottom, #000 55%, transparent)',
+                    }}
+                  />
+                )}
                 {skin.display_icon ? (
                   <SkinImage
                     src={shownIcon}
                     alts={colorIndex > 0 ? undefined : skin.alt_icons}
                     alt={name}
-                    className="h-full w-full object-contain drop-shadow-lg transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-translate-y-0.5 group-hover:scale-105"
+                    className="relative h-full w-full object-contain drop-shadow-lg transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-translate-y-0.5 group-hover:scale-105"
                   />
                 ) : (
                   <div className="text-sm text-text-secondary">No image</div>

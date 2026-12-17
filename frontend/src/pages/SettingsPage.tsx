@@ -8,6 +8,7 @@ import GoogleSignIn from '../components/GoogleSignIn';
 import StorageSection from '../components/StorageSection';
 import { applyAccountSettings } from '../utils/accountSettings';
 import { setMetalCards, useMetalCards } from '../utils/metalCards';
+import { setSkinBackgrounds, useSkinBackgrounds } from '../utils/skinBackgrounds';
 import { setVideoViaServer, useVideoViaServer } from '../utils/videoRoute';
 
 function Section({ title, children }: { title: string; children: React.ReactNode }) {
@@ -141,6 +142,7 @@ export default function SettingsPage() {
   const navigate = useNavigate();
   const account = state.account;
   const metal = useMetalCards();
+  const backgrounds = useSkinBackgrounds();
   const viaServer = useVideoViaServer();
 
   const [cookies, setCookies] = useState('');
@@ -355,6 +357,12 @@ export default function SettingsPage() {
             hint="The shiny metallic look on skin cards."
             checked={metal}
             onChange={(on) => toggle('metal_cards', on)}
+          />
+          <Toggle
+            label="Skin background art"
+            hint="Shows the skin's wallpaper or its collection's art behind the picture on store cards."
+            checked={backgrounds}
+            onChange={setSkinBackgrounds}
           />
           <Toggle
             label="Load videos through the server"
