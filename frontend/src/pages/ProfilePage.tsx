@@ -365,12 +365,15 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
             <span className="hidden sm:inline"> · </span>{queueLabel(match.queue)}
           </div>
         </div>
-        <div className="hidden w-28 shrink-0 text-right text-xs text-slate-200 sm:block">
-          <div>{new Date(match.started_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
-          <div>{minutes} min</div>
+        {/* Date and rank change share one fixed-width block: a match without a rank change has its date
+            moved over to the right, next to the stats, instead of leaving a gap */}
+        <div className="flex shrink-0 items-center justify-end gap-2 md:w-[13.5rem]">
+          <div className="hidden w-28 shrink-0 text-right text-xs text-slate-200 sm:block">
+            <div>{new Date(match.started_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+            <div>{minutes} min</div>
+          </div>
+          {rr != null && <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} />}
         </div>
-        {/* Fixed-width columns so every row lines up, whatever the mode or the numbers */}
-        <div className="shrink-0 md:w-24">{rr != null && <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} />}</div>
         <div className="hidden w-[8.5rem] shrink-0 items-center justify-between text-center md:flex">
           {me && !noRounds &&
             [

@@ -508,7 +508,7 @@ def get_bundle_detail(uuid: str) -> BundleDetailResponse | None:
         total_price=sum(prices) if prices else None,
         all_priced=bool(skins) and len(prices) == len(skins),
         uuid=entry["uuid"], name=entry["name"], sub_text=entry["sub_text"], description=entry["description"],
-        image=entry["image"], promo=entry["promo"], skins=skins,
+        image=entry["image"], promo=entry["promo"], skins=skins, accessories=entry["accessories"],
     )
 
 

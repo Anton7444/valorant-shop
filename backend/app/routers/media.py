@@ -103,7 +103,8 @@ async def thumbnail(u: str, w: int = 480):
     parsed = urlparse(u)
     if parsed.scheme != "https" or parsed.hostname != "media.valorant-api.com":
         raise HTTPException(status_code=400, detail="Unsupported media URL")
-    w = min(1600, max(64, w))
+    # only the sizes the site uses, so the number of copies kept on disk stays bounded
+    w = min((160, 480, 1280), key=lambda size: abs(size - w))
     path = await make_thumb(u, w)
     if path is None:
         return RedirectResponse(u, status_code=302, headers={"Cache-Control": "public, max-age=300"})

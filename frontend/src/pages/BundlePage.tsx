@@ -33,16 +33,23 @@ function HistoryCard({ bundle }: { bundle: BundleHistoryEntry }) {
           {name}
         </h3>
         {bundle.sub_text && <p className="text-[11px] uppercase tracking-wider text-text-secondary">{bundle.sub_text}</p>}
-        {bundle.items.length > 0 && (
-          <div className="mt-2 flex flex-wrap gap-1">
-            {bundle.items.slice(0, 5).map((item) => (
-              <div key={item.uuid} className="h-9 w-14 rounded-sm bg-bg-secondary p-0.5" title={localizedName(item.uuid, item.name, localizedNames)}>
-                {item.display_icon && <RetryImage src={api.thumb(item.display_icon, 160)} alt="" className="h-full w-full object-contain" />}
-              </div>
-            ))}
-            {bundle.items.length > 5 && <span className="self-center text-[11px] text-text-secondary">+{bundle.items.length - 5}</span>}
-          </div>
-        )}
+        {(() => {
+          const tiles = [
+            ...bundle.items.map((item) => ({ id: item.uuid, name: item.name, icon: item.display_icon })),
+            ...(bundle.accessories ?? []).filter((a) => a.display_icon).map((a) => ({ id: a.uuid, name: a.name, icon: a.display_icon })),
+          ];
+          if (tiles.length === 0) return null;
+          return (
+            <div className="mt-2 flex flex-wrap gap-1">
+              {tiles.slice(0, 5).map((tile) => (
+                <div key={tile.id} className="h-9 w-14 rounded-sm bg-bg-secondary p-0.5" title={localizedName(tile.id, tile.name, localizedNames)}>
+                  <RetryImage src={api.thumb(tile.icon, 160)} alt="" className="h-full w-full object-contain" />
+                </div>
+              ))}
+              {tiles.length > 5 && <span className="self-center text-[11px] text-text-secondary">+{tiles.length - 5}</span>}
+            </div>
+          );
+        })()}
       </div>
     </Link>
   );
@@ -88,8 +95,9 @@ export default function BundlePage() {
   }, [history, query, localizedNames]);
 
   // Skin bundles first; the many team capsules and the packs that hold no skins go under a fold at the end.
-  const main = filtered.filter((b) => !b.capsule && b.items.length > 0);
-  const other = filtered.filter((b) => b.capsule || b.items.length === 0);
+  const hasContent = (b: BundleHistoryEntry) => b.items.length > 0 || (b.accessories?.length ?? 0) > 0;
+  const main = filtered.filter((b) => !b.capsule && hasContent(b));
+  const other = filtered.filter((b) => b.capsule || !hasContent(b));
 
   const label = (en: string, zhTW: string, zhCN: string) => (language === 'en-US' ? en : language === 'zh-TW' ? zhTW : zhCN);
 
@@ -101,7 +109,7 @@ export default function BundlePage() {
         <div className="mb-6 flex flex-wrap items-center gap-3">
           <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">{label('Bundles', '套裝', '套装')}</h2>
           <div className="flex gap-2" role="tablist">
-            {([['featured', label('Featured', '精選', '精选')], ['history', label('All bundles', '歷史套裝', '历史套装')]] as const).map(([id, text]) => (
+            {([['featured', label('On sale now', '當前上架', '当前上架')], ['history', label('All bundles', '歷史套裝', '历史套装')]] as const).map(([id, text]) => (
               <button
                 key={id}
                 type="button"

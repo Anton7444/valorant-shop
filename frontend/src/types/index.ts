@@ -298,6 +298,14 @@ export interface BundleHistoryItem {
   weapon: string;
 }
 
+export interface BundleAccessory {
+  uuid: string;
+  name: string;
+  kind: 'spray' | 'buddy' | 'card' | 'title';
+  display_icon: string;
+  animation: string;
+}
+
 export interface BundleHistoryEntry {
   uuid: string;
   name: string;
@@ -305,6 +313,7 @@ export interface BundleHistoryEntry {
   image: string;
   capsule?: boolean;
   items: BundleHistoryItem[];
+  accessories?: BundleAccessory[];
 }
 
 export interface BundleDetail {
@@ -315,6 +324,7 @@ export interface BundleDetail {
   image: string;
   promo: string;
   skins: CatalogSkin[];
+  accessories?: BundleAccessory[];
   total_price?: number | null;
   all_priced?: boolean;
 }
