@@ -85,6 +85,7 @@ export default function SkinCollectionCard({
           fallbackIcon={skin.display_icon}
           name={name}
           limited={isLimitedEdition(skin.name)}
+          skinUuid={skin.uuid}
           originRect={videoOrigin}
           onClose={() => setVideoOrigin(null)}
         />
