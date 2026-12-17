@@ -3,6 +3,7 @@ import type {
   AccountSettings,
   BattlePassResponse,
   AccessoryStoreResponse,
+  BundleDetail,
   BundleHistoryResponse,
   BundleResponse,
   CatalogResponse,
@@ -152,6 +153,17 @@ export function getPublicBundles(): Promise<BundleResponse> {
 
 export function getAllBundles(): Promise<BundleHistoryResponse> {
   return request('/api/store/bundles/all');
+}
+
+export function getBundleDetail(uuid: string): Promise<BundleDetail> {
+  return request(`/api/store/bundles/${encodeURIComponent(uuid)}`);
+}
+
+/** A resized copy of a valorant-api picture made by the server (the originals are several MB). */
+export function thumb(url: string, width = 480): string {
+  return url.startsWith('https://media.valorant-api.com/')
+    ? `${BASE_URL}/api/media/thumb?u=${encodeURIComponent(url)}&w=${width}`
+    : url;
 }
 
 export function getBundles(): Promise<BundleResponse> {

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import * as api from '../api/client';
 import type { Bundle, BundleHistoryEntry } from '../types';
 import AppHeader from '../components/AppHeader';
@@ -15,10 +16,13 @@ function HistoryCard({ bundle }: { bundle: BundleHistoryEntry }) {
   const { localizedNames } = useLanguage();
   const name = localizedName(bundle.uuid, bundle.name, localizedNames);
   return (
-    <article className="overflow-hidden rounded-lg border border-border bg-bg-card">
+    <Link
+      to={`/bundle/${bundle.uuid}`}
+      className="card-motion card-motion-flat block overflow-hidden rounded-lg border border-border bg-bg-card"
+    >
       <div className="flex aspect-[16/10] items-center justify-center bg-bg-secondary/60">
         {bundle.image ? (
-          <img src={bundle.image} alt={name} loading="lazy" decoding="async" className="h-full w-full object-contain" />
+          <img src={api.thumb(bundle.image, 480)} alt={name} loading="lazy" decoding="async" className="h-full w-full object-contain" />
         ) : (
           <span className="text-xs text-text-secondary">No image</span>
         )}
@@ -32,14 +36,14 @@ function HistoryCard({ bundle }: { bundle: BundleHistoryEntry }) {
           <div className="mt-2 flex flex-wrap gap-1">
             {bundle.items.slice(0, 8).map((item) => (
               <div key={item.uuid} className="h-9 w-14 rounded-sm bg-bg-secondary p-0.5" title={localizedName(item.uuid, item.name, localizedNames)}>
-                {item.display_icon && <img src={item.display_icon} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />}
+                {item.display_icon && <img src={api.thumb(item.display_icon, 160)} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />}
               </div>
             ))}
             {bundle.items.length > 8 && <span className="self-center text-[11px] text-text-secondary">+{bundle.items.length - 8}</span>}
           </div>
         )}
       </div>
-    </article>
+    </Link>
   );
 }
 
@@ -47,7 +51,9 @@ function HistoryCard({ bundle }: { bundle: BundleHistoryEntry }) {
 // look at it) and every bundle ever released.
 export default function BundlePage() {
   const { language, localizedNames } = useLanguage();
-  const [tab, setTab] = useState<Tab>('featured');
+  const [searchParams] = useSearchParams();
+  const [tab, setTab] = useState<Tab>(searchParams.get('tab') === 'history' ? 'history' : 'featured');
+  const [showOther, setShowOther] = useState(false);
   const [bundles, setBundles] = useState<Bundle[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -79,6 +85,10 @@ export default function BundlePage() {
       ? history.filter((b) => `${b.name} ${localizedName(b.uuid, b.name, localizedNames)}`.toLowerCase().includes(q))
       : history;
   }, [history, query, localizedNames]);
+
+  // Skin bundles first; the many team capsules and the packs that hold no skins go under a fold at the end.
+  const main = filtered.filter((b) => !b.capsule && b.items.length > 0);
+  const other = filtered.filter((b) => b.capsule || b.items.length === 0);
 
   const label = (en: string, zhTW: string, zhCN: string) => (language === 'en-US' ? en : language === 'zh-TW' ? zhTW : zhCN);
 
@@ -143,11 +153,11 @@ export default function BundlePage() {
               <span className="text-xs text-text-secondary">{filtered.length} {label('bundles', '個套裝', '个套装')}</span>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {filtered.slice(0, shown).map((bundle) => (
+              {main.slice(0, shown).map((bundle) => (
                 <HistoryCard key={bundle.uuid} bundle={bundle} />
               ))}
             </div>
-            {filtered.length > shown && (
+            {main.length > shown && (
               <div className="mt-6 text-center">
                 <button
                   type="button"
@@ -157,6 +167,29 @@ export default function BundlePage() {
                   {label('Show more', '顯示更多', '显示更多')}
                 </button>
               </div>
+            )}
+            {other.length > 0 && (
+              <section className="mt-10">
+                <button
+                  type="button"
+                  onClick={() => setShowOther((v) => !v)}
+                  aria-expanded={showOther}
+                  className="flex w-full items-center justify-between rounded-lg border border-border bg-bg-card px-4 py-3 text-left text-sm text-text-primary transition-colors hover:border-accent-red/60"
+                >
+                  <span>
+                    {label('Team capsules and accessory packs', '戰隊膠囊與配件包', '战队胶囊与配件包')}
+                    <span className="ml-2 text-text-secondary">{other.length}</span>
+                  </span>
+                  <span className="text-text-secondary">{showOther ? '−' : '+'}</span>
+                </button>
+                {showOther && (
+                  <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                    {other.map((bundle) => (
+                      <HistoryCard key={bundle.uuid} bundle={bundle} />
+                    ))}
+                  </div>
+                )}
+              </section>
             )}
           </>
         )}

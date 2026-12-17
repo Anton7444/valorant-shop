@@ -7,6 +7,7 @@ import ShopPage from './pages/ShopPage';
 import InventoryPage from './pages/InventoryPage';
 import CatalogPage from './pages/CatalogPage';
 import BundlePage from './pages/BundlePage';
+import BundleDetailPage from './pages/BundleDetailPage';
 import PricesPage from './pages/PricesPage';
 import AccessoryPage from './pages/AccessoryPage';
 import ReflectivePage from './pages/ReflectivePage';
@@ -66,6 +67,7 @@ export default function App() {
               <Route path="/settings" element={<SettingsPage />} />
               <Route path="/catalog" element={<CatalogPage />} />
               <Route path="/bundle" element={<BundlePage />} />
+              <Route path="/bundle/:uuid" element={<BundleDetailPage />} />
               <Route path="/prices" element={<PricesPage />} />
               <Route path="/reflective" element={<ReflectivePage />} />
             </Routes>
