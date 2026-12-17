@@ -347,14 +347,38 @@ def all_bundles() -> list[dict]:
             words = skin.get("displayName", "").strip().split()
             for n in range(1, len(words)):
                 by_collection.setdefault(_collection_key(" ".join(words[:n])), []).append(skin)
+    # Accessories are named "<collection> Spray" / "Card" / "Buddy" / "Title" the same way
+    accessories: dict[str, list[dict]] = {}
+    for kind, store, suffixes in (
+        ("spray", _sprays, ("spray",)),
+        ("buddy", _buddies, ("buddy", "charm")),
+        ("card", _player_cards, ("player card", "card")),
+        ("title", _titles, ("title",)),
+    ):
+        for entry in store.values():
+            name = entry.get("displayName", "").strip()
+            for suffix in suffixes:
+                if name.lower().endswith(" " + suffix):
+                    name = name[: -len(suffix) - 1].strip()
+                    break
+            if name and entry.get("displayName"):
+                accessories.setdefault(_collection_key(name), []).append({
+                    "uuid": entry["uuid"],
+                    "name": entry["displayName"],
+                    "kind": kind,
+                    "display_icon": entry.get("displayIcon", ""),
+                    "animation": entry.get("animation", ""),
+                })
     result = []
-    seen: set[tuple[str, tuple[str, ...]]] = set()
+    seen: set[tuple[str, tuple[str, ...], tuple[str, ...]]] = set()
     for b in reversed(list(_bundles.values())):
         key = b["displayName"].lower().strip()
         skins = next((by_collection[k] for k in _bundle_keys(key) if k in by_collection), [])
         skins = list({sk["uuid"]: sk for sk in skins}.values())
         # valorant-api lists some bundles twice (same name, same skins): keep one
-        fingerprint = (key, tuple(sorted(sk["uuid"] for sk in skins)))
+        extras = next((accessories[k] for k in _bundle_keys(key) if k in accessories), [])
+        extras = list({a["uuid"]: a for a in extras}.values())
+        fingerprint = (key, tuple(sorted(sk["uuid"] for sk in skins)), tuple(sorted(a["uuid"] for a in extras)))
         if fingerprint in seen:
             continue
         seen.add(fingerprint)
@@ -368,6 +392,7 @@ def all_bundles() -> list[dict]:
             "image": b["displayIcon"],
             "promo": b.get("promo", ""),
             "items": [sk["uuid"] for sk in skins],
+            "accessories": extras,
         })
     for entry in result:
         entry["item_data"] = [

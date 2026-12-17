@@ -277,6 +277,7 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
           fallbackIcon={skin.display_icon}
           name={name}
           limited={isLimitedEdition(skin.name)}
+          skinUuid={skin.uuid}
           originRect={videoOrigin}
           onClose={() => setVideoOrigin(null)}
         />
