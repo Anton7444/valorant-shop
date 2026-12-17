@@ -9,6 +9,7 @@ from app.models.store import (
     SkinChroma,
     AccessoryOffer,
     AccessoryStoreResponse,
+    BundleDetailResponse,
     BundleItem,
     BundleResponse,
     Bundle,
@@ -481,6 +482,19 @@ def weapon_rank(name: str) -> tuple[int, int, str]:
     """Cheapest weapon first (the free Classic leads); melee has no shop price
     and goes last."""
     return (1 if name == "Melee" else 0, asset_cache.get_weapon_cost(name), name)
+
+
+def get_bundle_detail(uuid: str) -> BundleDetailResponse | None:
+    """One bundle with the full data of its skins (levels, colours, videos), like the catalog."""
+    entry = next((b for b in asset_cache.all_bundles() if b["uuid"] == uuid.lower()), None)
+    if entry is None:
+        return None
+    wanted = set(entry["items"])
+    skins = [s for s in get_catalog().skins if s.uuid in wanted]
+    return BundleDetailResponse(
+        uuid=entry["uuid"], name=entry["name"], sub_text=entry["sub_text"], description=entry["description"],
+        image=entry["image"], promo=entry["promo"], skins=skins,
+    )
 
 
 def get_catalog() -> CatalogResponse:
