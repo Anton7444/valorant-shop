@@ -54,7 +54,8 @@ const CACHE_PREFIX = 'localized-names:v1:';
 function readCachedNames(language: ShopLanguage): Record<string, string> {
   if (language === 'en-US') return {};
   try {
-    const raw = localStorage.getItem(CACHE_PREFIX + language);
+    // Without a saved copy for this language, show the other Chinese one for the moment rather than English.
+    const raw = localStorage.getItem(CACHE_PREFIX + language) ?? localStorage.getItem(CACHE_PREFIX + (language === 'zh-TW' ? 'zh-CN' : 'zh-TW'));
     return raw ? (JSON.parse(raw) as Record<string, string>) : {};
   } catch {
     return {};
@@ -84,6 +85,13 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
   const [failed, setFailed] = useState(false);
 
   const apply = useCallback((next: ShopLanguage) => {
+    // Remember the language on this device even when it is stored on the server, so the next page
+    // load starts in it instead of English until the server has answered.
+    try {
+      localStorage.setItem(STORAGE_KEY, next);
+    } catch {
+      /* storage unavailable */
+    }
     setNames({ language: next, map: readCachedNames(next) });
     setLanguageState(next);
   }, []);
