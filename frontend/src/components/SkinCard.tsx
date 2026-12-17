@@ -1,3 +1,4 @@
+import CurrencyIcon from './CurrencyIcon';
 import SkinImage from './SkinImage';
 import ReflectiveLayer from './reflective/ReflectiveLayer';
 import { useMetalCards } from '../utils/metalCards';
@@ -230,9 +231,7 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
                     </div>
                   )}
                   <div className="flex items-center gap-1">
-                    <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-                      <path d="M12 2L2 12l10 10 10-10L12 2zm0 3.5L18.5 12 12 18.5 5.5 12 12 5.5z" />
-                    </svg>
+                    <CurrencyIcon kind="vp" className="h-4 w-4" />
                     <span className="text-sm font-semibold">{(discountedCost ?? skin.cost).toLocaleString()}</span>
                     <span className="text-xs text-text-secondary">VP</span>
                   </div>
