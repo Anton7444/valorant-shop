@@ -6,11 +6,12 @@ import AppHeader from '../components/AppHeader';
 import { BundleSkeleton } from '../components/Skeletons';
 import BundleCard from '../components/BundleCard';
 import SearchInput from '../components/SearchInput';
+import RetryImage from '../components/RetryImage';
 import { useLanguage } from '../context/useLanguage';
 import { localizedName } from '../context/languageNames';
 
 type Tab = 'featured' | 'history';
-const PAGE = 36;
+const PAGE = 24;
 
 function HistoryCard({ bundle }: { bundle: BundleHistoryEntry }) {
   const { localizedNames } = useLanguage();
@@ -22,7 +23,7 @@ function HistoryCard({ bundle }: { bundle: BundleHistoryEntry }) {
     >
       <div className="flex aspect-[16/10] items-center justify-center bg-bg-secondary/60">
         {bundle.image ? (
-          <img src={api.thumb(bundle.image, 480)} alt={name} loading="lazy" decoding="async" className="h-full w-full object-contain" />
+          <RetryImage src={api.thumb(bundle.image, 480)} alt={name} className="h-full w-full object-contain" />
         ) : (
           <span className="text-xs text-text-secondary">No image</span>
         )}
@@ -34,12 +35,12 @@ function HistoryCard({ bundle }: { bundle: BundleHistoryEntry }) {
         {bundle.sub_text && <p className="text-[11px] uppercase tracking-wider text-text-secondary">{bundle.sub_text}</p>}
         {bundle.items.length > 0 && (
           <div className="mt-2 flex flex-wrap gap-1">
-            {bundle.items.slice(0, 8).map((item) => (
+            {bundle.items.slice(0, 5).map((item) => (
               <div key={item.uuid} className="h-9 w-14 rounded-sm bg-bg-secondary p-0.5" title={localizedName(item.uuid, item.name, localizedNames)}>
-                {item.display_icon && <img src={api.thumb(item.display_icon, 160)} alt="" loading="lazy" decoding="async" className="h-full w-full object-contain" />}
+                {item.display_icon && <RetryImage src={api.thumb(item.display_icon, 160)} alt="" className="h-full w-full object-contain" />}
               </div>
             ))}
-            {bundle.items.length > 8 && <span className="self-center text-[11px] text-text-secondary">+{bundle.items.length - 8}</span>}
+            {bundle.items.length > 5 && <span className="self-center text-[11px] text-text-secondary">+{bundle.items.length - 5}</span>}
           </div>
         )}
       </div>

@@ -45,7 +45,7 @@ class OwnedSkin(BaseModel):
 
 
 class CatalogSkin(OwnedSkin):
-    pass
+    price: int | None = None  # VP, only filled in on a bundle's page; None when it varies or is not known
 
 
 class CatalogResponse(BaseModel):
@@ -154,3 +154,5 @@ class BundleDetailResponse(BaseModel):
     image: str = ""
     promo: str = ""
     skins: list[CatalogSkin] = []
+    total_price: int | None = None  # sum of the known skin prices
+    all_priced: bool = False  # whether every skin has a price (so the total is complete)
