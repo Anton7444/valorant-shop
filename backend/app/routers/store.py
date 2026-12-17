@@ -1,10 +1,11 @@
+import asyncio
 import logging
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.models.auth import SessionData
-from app.models.store import AccessoryStoreResponse, BundleHistoryResponse, BundleResponse, CatalogResponse, DailyStoreResponse, InventoryResponse, NightMarketResponse, Wallet
+from app.models.store import AccessoryStoreResponse, BundleDetailResponse, BundleHistoryResponse, BundleResponse, CatalogResponse, DailyStoreResponse, InventoryResponse, NightMarketResponse, Wallet
 from app.services import asset_cache, storefront
 from app.accounts import accounts
 from app.services import account_session
@@ -156,10 +157,40 @@ async def inventory(session: SessionData = Depends(get_session)) -> InventoryRes
     return await storefront.get_inventory(owned_ids, prices, variants)
 
 
+_warmed = False
+
+
+async def _warm_bundle_thumbnails(urls: list[str]) -> None:
+    """Make the resized bundle pictures in the background, once, so the page is fast for everyone."""
+    global _warmed
+    if _warmed:
+        return
+    _warmed = True
+    from app.routers.media import make_thumb
+
+    for u in urls:
+        await make_thumb(u, 480)
+        await asyncio.sleep(0.2)
+
+
 @router.get("/bundles/all", response_model=BundleHistoryResponse)
 async def all_bundles() -> BundleHistoryResponse:
     # Static game data; no login needed.
-    return BundleHistoryResponse(bundles=asset_cache.all_bundles())
+    bundles = [
+        {k: v for k, v in b.items() if k not in ("items", "item_data", "description", "promo")} | {"items": b["item_data"]}
+        for b in asset_cache.all_bundles()
+    ]
+    asyncio.create_task(_warm_bundle_thumbnails([b["image"] for b in bundles if b["image"]]))
+    return BundleHistoryResponse(bundles=bundles)
+
+
+@router.get("/bundles/{uuid}", response_model=BundleDetailResponse)
+async def bundle_detail(uuid: str) -> BundleDetailResponse:
+    # Static game data; no login needed.
+    found = storefront.get_bundle_detail(uuid)
+    if found is None:
+        raise HTTPException(status_code=404, detail="Bundle not found")
+    return found
 
 
 @router.get("/catalog", response_model=CatalogResponse)

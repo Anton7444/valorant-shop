@@ -302,7 +302,18 @@ export interface BundleHistoryEntry {
   name: string;
   sub_text: string;
   image: string;
+  capsule?: boolean;
   items: BundleHistoryItem[];
+}
+
+export interface BundleDetail {
+  uuid: string;
+  name: string;
+  sub_text: string;
+  description: string;
+  image: string;
+  promo: string;
+  skins: CatalogSkin[];
 }
 
 export interface BundleHistoryResponse {
