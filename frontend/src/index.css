@@ -251,13 +251,16 @@ select:focus-visible {
   animation: card-rise 0.7s cubic-bezier(0.22, 1, 0.36, 1) calc(var(--i, 0) * 75ms) backwards;
 }
 
-/* Rows that expand into a table of text (match history): no lift or scale on hover, which turns
-   the text inside blurry; the border and shadow still react. */
-.card-motion-flat,
-.card-motion-flat:hover,
-.card-motion-flat:active {
-  transform: none;
+/* Rows that expand into a table of text (match history): they still rise on hover, but only by whole
+   pixels and without the scale; scaling a block of text by a fraction is what made it blurry. */
+.card-motion-flat {
   will-change: auto;
+}
+.card-motion-flat:hover {
+  transform: translateY(-4px);
+}
+.card-motion-flat:active {
+  transform: translateY(-1px);
 }
 
 /* Large cards (bundle): lift less so the whole panel doesn't jump */
