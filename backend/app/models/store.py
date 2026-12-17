@@ -133,6 +133,14 @@ class BundleHistoryItem(BaseModel):
     weapon: str = ""
 
 
+class BundleAccessory(BaseModel):
+    uuid: str
+    name: str
+    kind: str  # spray | buddy | card | title
+    display_icon: str = ""
+    animation: str = ""
+
+
 class BundleHistoryEntry(BaseModel):
     uuid: str
     name: str
@@ -140,6 +148,7 @@ class BundleHistoryEntry(BaseModel):
     image: str = ""
     capsule: bool = False  # VCT team capsules and similar: many, and less interesting
     items: list[BundleHistoryItem] = []
+    accessories: list[BundleAccessory] = []
 
 
 class BundleHistoryResponse(BaseModel):
@@ -154,5 +163,6 @@ class BundleDetailResponse(BaseModel):
     image: str = ""
     promo: str = ""
     skins: list[CatalogSkin] = []
+    accessories: list[BundleAccessory] = []
     total_price: int | None = None  # sum of the known skin prices
     all_priced: bool = False  # whether every skin has a price (so the total is complete)

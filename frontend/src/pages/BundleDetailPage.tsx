@@ -82,7 +82,7 @@ export default function BundleDetailPage() {
                   />
                 ))}
               </div>
-            ) : (
+            ) : (bundle.accessories?.length ?? 0) > 0 ? null : (
               <p className="mt-8 text-center text-sm text-text-secondary">
                 {label(
                   'The game data lists no skins for this pack (it may hold accessories or be a team capsule).',
@@ -100,6 +100,35 @@ export default function BundleDetailPage() {
                 )}
               </p>
             )}
+            {(bundle.accessories?.length ?? 0) > 0 && (
+              <section className="mt-8">
+                <h3 className="mb-3 font-display text-sm uppercase tracking-[0.18em] text-text-secondary">{label('Accessories', '配件', '配件')}</h3>
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
+                  {bundle.accessories!.map((a) => (
+                    <div key={a.uuid} className="flex flex-col items-center rounded-lg border border-border bg-bg-card p-3 text-center">
+                      <div className="flex h-24 w-full items-center justify-center">
+                        {a.animation || a.display_icon ? (
+                          <img
+                            src={a.animation || api.thumb(a.display_icon, 480)}
+                            alt={a.name}
+                            loading="lazy"
+                            decoding="async"
+                            className="max-h-full max-w-full object-contain"
+                          />
+                        ) : (
+                          <span className="text-xs text-text-secondary">{label('Title', '稱號', '称号')}</span>
+                        )}
+                      </div>
+                      <p className="mt-2 line-clamp-2 text-xs text-text-primary">{localizedName(a.uuid, a.name, localizedNames)}</p>
+                      <p className="text-[10px] uppercase tracking-wider text-text-secondary">
+                        {{ spray: label('Spray', '噴漆', '喷漆'), buddy: label('Charm', '吊飾', '吊饰'), card: label('Player card', '玩家卡面', '玩家卡面'), title: label('Title', '稱號', '称号') }[a.kind]}
+                      </p>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
+
           </>
         )}
       </main>
