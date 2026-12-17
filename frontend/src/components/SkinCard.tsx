@@ -6,6 +6,8 @@ import type { SkinOffer } from '../types';
 import { useLanguage } from '../context/useLanguage';
 import { localizedName } from '../context/languageNames';
 import SkinVideoModal from './SkinVideoModal';
+import LimitedBadge from './LimitedBadge';
+import { isLimitedEdition } from '../utils/limited';
 import ColorDots from './ColorDots';
 import { staggerStyle, trackPointer } from '../utils/spotlight';
 
@@ -216,6 +218,7 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
                   >
                     {skin.content_tier_name}
                   </span>
+                  {isLimitedEdition(skin.name) && <LimitedBadge className="ml-1.5" />}
                 </div>
                 <div className="flex shrink-0 flex-col items-end gap-0.5 text-text-primary">
                   {discountedCost != null && (
@@ -258,6 +261,7 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
           initialColor={colorIndex}
           fallbackIcon={skin.display_icon}
           name={name}
+          limited={isLimitedEdition(skin.name)}
           originRect={videoOrigin}
           onClose={() => setVideoOrigin(null)}
         />
