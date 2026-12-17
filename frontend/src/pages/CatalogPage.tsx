@@ -105,7 +105,7 @@ function Catalog({ email, catalog, error }: {
 
         <div className="mb-5 flex flex-wrap items-center gap-2 text-sm text-text-primary">
           {(email?['Skins','Accessories','Favorites']:['Skins','Accessories']).map(tab=>
-            <button key={tab} aria-pressed={tab===mode} className={'rounded border px-3 py-2 '+(tab===mode?'border-accent-red bg-accent-red/10':'border-border hover:border-accent-red')}
+            <button key={tab} aria-pressed={tab===mode} className={'font-display inline-flex items-center rounded border px-3 py-2 text-xs uppercase tracking-widest '+(tab===mode?'border-accent-red bg-accent-red/10':'border-border hover:border-accent-red')}
               onClick={()=>{setMode(tab);setKind('All');setQuery('');setLimit(PAGE_SIZE)}}>
               {tab==='Favorites'?<> <span className="mr-1 text-accent-red"><Heart/></span>Favorites {pref?.ids.length??0}</>:tab}
             </button>)}
@@ -114,7 +114,7 @@ function Catalog({ email, catalog, error }: {
         </div>
         {mode!=='Skins' && <div className="mb-6 flex flex-wrap gap-2">
           {['All',...(mode==='Favorites'?['Skin']:[]),'Buddy','Spray','Card','Title'].map(k=>
-            <button key={k} aria-pressed={k===kind} className={'rounded border px-3 py-2 text-xs '+(k===kind?'border-accent-red text-text-primary':'border-border text-text-secondary')}
+            <button key={k} aria-pressed={k===kind} className={'font-display rounded border px-3 py-2 text-xs uppercase tracking-widest '+(k===kind?'border-accent-red text-text-primary':'border-border text-text-secondary')}
               onClick={()=>{setKind(k);setLimit(PAGE_SIZE)}}>{k}</button>)}
         </div>}
         {mode==='Skins' && !loading && !error && (
