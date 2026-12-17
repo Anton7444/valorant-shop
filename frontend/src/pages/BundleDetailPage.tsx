@@ -4,6 +4,7 @@ import * as api from '../api/client';
 import type { BundleDetail } from '../types';
 import AppHeader from '../components/AppHeader';
 import SkinCollectionCard from '../components/SkinCollectionCard';
+import CurrencyIcon from '../components/CurrencyIcon';
 import { useLanguage } from '../context/useLanguage';
 import { localizedName } from '../context/languageNames';
 
@@ -47,13 +48,38 @@ export default function BundleDetailPage() {
                 <h2 className="font-display text-2xl uppercase tracking-[0.12em] text-text-primary">{name}</h2>
                 {bundle.sub_text && <p className="mt-1 text-xs uppercase tracking-widest text-text-secondary">{bundle.sub_text}</p>}
                 {bundle.description && <p className="mt-3 max-w-3xl text-sm leading-relaxed text-text-secondary">{bundle.description}</p>}
+                {bundle.total_price != null && (
+                  <p className="mt-3 flex items-center gap-1.5 text-sm text-text-primary">
+                    <span className="text-text-secondary">{label('Skins total', '皮膚合計', '皮肤合计')}</span>
+                    <CurrencyIcon kind="vp" className="h-5 w-5" />
+                    <span className="font-bold tabular-nums">
+                      {bundle.all_priced ? '' : '≥ '}
+                      {bundle.total_price.toLocaleString()}
+                    </span>
+                    <span className="text-xs text-text-secondary">VP</span>
+                  </p>
+                )}
               </div>
             </div>
 
             {bundle.skins.length > 0 ? (
               <div className="mt-6 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {bundle.skins.map((skin, index) => (
-                  <SkinCollectionCard key={skin.uuid} skin={skin} index={index} />
+                  <SkinCollectionCard
+                    key={skin.uuid}
+                    skin={skin}
+                    index={index}
+                    subtitle={
+                      skin.price != null ? (
+                        <span className="inline-flex items-center gap-1 align-middle text-text-primary">
+                          <CurrencyIcon kind="vp" className="h-3.5 w-3.5" />
+                          {skin.price.toLocaleString()}
+                        </span>
+                      ) : (
+                        <span title={label('Price varies or is not known', '價格不固定或未知', '价格不固定或未知')}>—</span>
+                      )
+                    }
+                  />
                 ))}
               </div>
             ) : (
@@ -62,6 +88,15 @@ export default function BundleDetailPage() {
                   'The game data lists no skins for this pack (it may hold accessories or be a team capsule).',
                   '遊戲資料沒有列出這個套裝的皮膚（可能是配件包或戰隊膠囊）。',
                   '游戏数据没有列出这个套装的皮肤（可能是配件包或战队胶囊）。',
+                )}
+              </p>
+            )}
+            {bundle.skins.length > 0 && (
+              <p className="mt-4 text-xs text-text-secondary">
+                {label(
+                  'Prices: from the store while the skin is sold, otherwise Riot\'s fixed price for Select, Deluxe and Premium editions. Ultra, Exclusive and knives vary, shown as —.',
+                  '價格：商店有賣時用商店價格，否則用 Riot 的固定版本價（Select、Deluxe、Premium）。Ultra、Exclusive 和刀的價格不固定，顯示為 —。',
+                  '价格：商店有售时用商店价格，否则用 Riot 的固定版本价（Select、Deluxe、Premium）。Ultra、Exclusive 和刀的价格不固定，显示为 —。',
                 )}
               </p>
             )}

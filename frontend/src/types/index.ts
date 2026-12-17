@@ -78,6 +78,7 @@ export interface OwnedSkin {
 
 export interface CatalogSkin extends OwnedSkin {
   weapon: string;
+  price?: number | null;
 }
 
 export interface CatalogResponse {
@@ -314,6 +315,8 @@ export interface BundleDetail {
   image: string;
   promo: string;
   skins: CatalogSkin[];
+  total_price?: number | null;
+  all_priced?: boolean;
 }
 
 export interface BundleHistoryResponse {

@@ -18,7 +18,7 @@ export default function SkinCollectionCard({
 }: {
   skin: OwnedSkin;
   index: number;
-  subtitle?: string;
+  subtitle?: React.ReactNode;
   action?: React.ReactNode;
 }) {
   const { localizedNames } = useLanguage();

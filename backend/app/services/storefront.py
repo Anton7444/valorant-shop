@@ -491,7 +491,22 @@ def get_bundle_detail(uuid: str) -> BundleDetailResponse | None:
         return None
     wanted = set(entry["items"])
     skins = [s for s in get_catalog().skins if s.uuid in wanted]
+    # Prices: the store price list (what anyone signed in loaded in the last hours) where it has the skin,
+    # otherwise Riot's fixed price for Select / Deluxe / Premium editions. Ultra, Exclusive and knives
+    # have no fixed price and are only known while they are in the store.
+    known: dict[str, int] = {}
+    for _, index in _prices.values():
+        known.update(index.vp)
+    for skin in skins:
+        ids = [lv.uuid.lower() for lv in skin.levels] + [skin.uuid.lower()]
+        price = next((known[i] for i in ids if i in known), None)
+        if price is None and skin.weapon != "Melee":
+            price = {"select": 875, "deluxe": 1275, "premium": 1775}.get(skin.content_tier_name.lower().split()[0])
+        skin.price = price
+    prices = [s.price for s in skins if s.price is not None]
     return BundleDetailResponse(
+        total_price=sum(prices) if prices else None,
+        all_priced=bool(skins) and len(prices) == len(skins),
         uuid=entry["uuid"], name=entry["name"], sub_text=entry["sub_text"], description=entry["description"],
         image=entry["image"], promo=entry["promo"], skins=skins,
     )
