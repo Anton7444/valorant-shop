@@ -143,7 +143,17 @@ async def inventory(session: SessionData = Depends(get_session)) -> InventoryRes
         )
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
         raise _handle_riot_error(exc)
-    return await storefront.get_inventory(owned_ids)
+    prices = await storefront.fetch_price_index(session.access_token, session.entitlements_token, session.shard)
+    variants: frozenset[str] = frozenset()
+    if prices is not None:  # colour variants are paid for with RP too
+        try:
+            variants = await storefront.fetch_owned_skin_level_ids(
+                session.access_token, session.entitlements_token, session.puuid, session.shard,
+                item_type=storefront.ITEM_TYPE_SKIN_VARIANT,
+            )
+        except (httpx.HTTPStatusError, httpx.RequestError):
+            pass
+    return await storefront.get_inventory(owned_ids, prices, variants)
 
 
 @router.get("/catalog", response_model=CatalogResponse)

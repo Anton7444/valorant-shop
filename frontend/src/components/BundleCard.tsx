@@ -1,3 +1,4 @@
+import CurrencyIcon from './CurrencyIcon';
 import { useEffect, useRef, useState } from 'react';
 import type { Bundle, BundleItem } from '../types';
 import { staggerStyle, trackPointer } from '../utils/spotlight';
@@ -91,9 +92,7 @@ export default function BundleCard({ bundle }: BundleCardProps) {
           </span>
         )}
         <span className="flex items-center gap-1 text-lg font-bold text-accent-red">
-          <svg className="h-4 w-4" viewBox="0 0 24 24" fill="currentColor">
-            <path d="M12 2L2 12l10 10 10-10L12 2zm0 3.5L18.5 12 12 18.5 5.5 12 12 5.5z" />
-          </svg>
+          <CurrencyIcon kind="vp" className="h-5 w-5" />
           {bundle.total_discounted_price.toLocaleString()} VP
         </span>
       </div>
@@ -102,8 +101,11 @@ export default function BundleCard({ bundle }: BundleCardProps) {
 }
 
 function BundleItemTile({ item, index }: { item: BundleItem; index: number }) {
-  const { localizedNames } = useLanguage();
+  const { localizedNames, language } = useLanguage();
   const name = localizedName(item.uuid, item.name, localizedNames);
+  // What the item costs on its own. The bundle price can make it free (a knife that comes with the
+  // bundle has a discounted price of 0), so the full price is shown when there is one.
+  const itemPrice = Math.max(item.base_price, item.discounted_price);
   const levels = item.levels ?? [];
   const hasVideo = levels.some((level) => level.video_url);
   const colors = item.chromas ?? [];
@@ -126,17 +128,21 @@ function BundleItemTile({ item, index }: { item: BundleItem; index: number }) {
         style={{ cursor: canPreview ? 'pointer' : 'default' }}
       >
         {item.display_icon ? (
-          <SkinImage src={item.display_icon} alts={item.alt_icons} alt={name} className="h-full w-full object-contain" />
+          <SkinImage src={item.animation || item.display_icon} alts={item.alt_icons} alt={name} className="h-full w-full object-contain" />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-xs text-text-secondary">No image</div>
         )}
       </div>
       <p className="line-clamp-1 text-center text-xs text-text-primary">{name}</p>
       <div className="mt-1 flex items-center gap-1 text-xs text-text-secondary">
-        <svg className="h-2.5 w-2.5" viewBox="0 0 24 24" fill="currentColor">
-          <path d="M12 2L2 12l10 10 10-10L12 2zm0 3.5L18.5 12 12 18.5 5.5 12 12 5.5z" />
-        </svg>
-        {item.discounted_price.toLocaleString()}
+        {itemPrice > 0 ? (
+          <>
+            <CurrencyIcon kind="vp" className="h-3.5 w-3.5" />
+            {itemPrice.toLocaleString()}
+          </>
+        ) : (
+          <span>{language === 'en-US' ? 'Included' : '附贈'}</span>
+        )}
       </div>
       {videoOrigin && canPreview && (
         <SkinVideoModal

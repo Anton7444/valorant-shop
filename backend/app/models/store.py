@@ -28,6 +28,7 @@ class SkinOffer(BaseModel):
     owned: bool = False
     alt_icons: list[str] = []
     chromas: list[SkinChroma] = []
+    background: str = ""  # wallpaper / collection art for the card backdrop
 
 
 class OwnedSkin(BaseModel):
@@ -55,12 +56,18 @@ class CatalogResponse(BaseModel):
 class InventoryResponse(BaseModel):
     skins: list[OwnedSkin]
     weapons: list[str] = []
+    # What the collection cost in the store. None when Riot's price list could not be read.
+    value_vp: int | None = None
+    rp_used: int | None = None
+    estimated_count: int = 0  # skins priced from their edition (no store price any more)
+    unpriced_count: int = 0  # skins with no price at all (e.g. knives no longer sold)
 
 
 class BundleItem(BaseModel):
     uuid: str
     name: str
     display_icon: str
+    animation: str = ""  # animated GIF version (some sprays)
     base_price: int
     discounted_price: int
     discount_percent: float
@@ -110,6 +117,7 @@ class AccessoryOffer(BaseModel):
     item_type: str  # "spray" | "buddy" | "card" | "title" | "other"
     name: str
     display_icon: str = ""
+    animation: str = ""  # animated GIF version (some sprays)
     cost: int
 
 
