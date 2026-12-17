@@ -313,15 +313,9 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
         )}
         <div className="h-10 w-0.5 shrink-0 self-stretch rounded-full" style={{ backgroundColor: color }} />
         {match.agent_icon ? (
-          <img
-            src={match.agent_icon}
-            alt={agent}
-            loading="lazy"
-            className="h-12 w-12 shrink-0 rounded-full bg-black/35 object-cover"
-            style={{ boxShadow: `0 0 0 2px ${color}` }}
-          />
+          <img src={match.agent_icon} alt={agent} loading="lazy" className="h-12 w-12 shrink-0 rounded-sm bg-black/35 object-cover" />
         ) : (
-          <div className="h-12 w-12 shrink-0 rounded-full bg-black/35" style={{ boxShadow: `0 0 0 2px ${color}` }} />
+          <div className="h-12 w-12 shrink-0 rounded-sm bg-black/35" />
         )}
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
