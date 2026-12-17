@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 
 interface CountdownTimerProps {
   secondsRemaining: number;
@@ -9,36 +9,62 @@ interface CountdownTimerProps {
 export default function CountdownTimer({ secondsRemaining, onExpire, label = 'Store refreshes in' }: CountdownTimerProps) {
   const [remaining, setRemaining] = useState(secondsRemaining);
   const [prevSecs, setPrevSecs] = useState(secondsRemaining);
+  // The moment the countdown ends. Counting the seconds down one tick at a time drifts as soon as the
+  // browser slows the timer of a background tab, so the time left is always worked out from this.
+  const endsAt = useRef(0);
+  const fired = useRef(false);
+  const onExpireRef = useRef(onExpire);
 
   if (secondsRemaining !== prevSecs) {
     setPrevSecs(secondsRemaining);
     setRemaining(secondsRemaining);
   }
 
+  useEffect(() => {
+    onExpireRef.current = onExpire;
+  }, [onExpire]);
+
+  // A new time from the server restarts the countdown.
+  useEffect(() => {
+    endsAt.current = Date.now() + secondsRemaining * 1000;
+    fired.current = false;
+  }, [secondsRemaining]);
+
   // Only a timer that actually counted down to zero should report expiry; a store that
   // arrives with no time left must not trigger an endless reload loop.
-  const isExpired = remaining <= 0;
   const canExpire = secondsRemaining > 0;
+  const isExpired = remaining <= 0;
 
   useEffect(() => {
-    if (isExpired) {
-      if (canExpire) onExpire?.();
-      return;
+    if (isExpired) return;
+
+    function tick() {
+      const left = Math.max(0, Math.ceil((endsAt.current - Date.now()) / 1000));
+      setRemaining(left);
+      if (left <= 0 && canExpire && !fired.current) {
+        fired.current = true;
+        onExpireRef.current?.();
+      }
     }
 
-    const interval = setInterval(() => {
-      setRemaining((prev) => {
-        if (prev <= 1) {
-          clearInterval(interval);
-          onExpire?.();
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    const interval = setInterval(tick, 1000);
+    // Coming back to the tab: catch up at once instead of waiting for the next (throttled) tick.
+    document.addEventListener('visibilitychange', tick);
+    window.addEventListener('focus', tick);
+    return () => {
+      clearInterval(interval);
+      document.removeEventListener('visibilitychange', tick);
+      window.removeEventListener('focus', tick);
+    };
+  }, [isExpired, canExpire]);
 
-    return () => clearInterval(interval);
-  }, [isExpired, canExpire, onExpire]);
+  // Reached zero while the page was not looking (the state above only changes on a tick).
+  useEffect(() => {
+    if (isExpired && canExpire && !fired.current) {
+      fired.current = true;
+      onExpireRef.current?.();
+    }
+  }, [isExpired, canExpire]);
 
   const days = Math.floor(remaining / 86400);
   const hours = Math.floor((remaining % 86400) / 3600);
