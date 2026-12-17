@@ -101,8 +101,11 @@ export default function BundleCard({ bundle }: BundleCardProps) {
 }
 
 function BundleItemTile({ item, index }: { item: BundleItem; index: number }) {
-  const { localizedNames } = useLanguage();
+  const { localizedNames, language } = useLanguage();
   const name = localizedName(item.uuid, item.name, localizedNames);
+  // What the item costs on its own. The bundle price can make it free (a knife that comes with the
+  // bundle has a discounted price of 0), so the full price is shown when there is one.
+  const itemPrice = Math.max(item.base_price, item.discounted_price);
   const levels = item.levels ?? [];
   const hasVideo = levels.some((level) => level.video_url);
   const colors = item.chromas ?? [];
@@ -125,15 +128,21 @@ function BundleItemTile({ item, index }: { item: BundleItem; index: number }) {
         style={{ cursor: canPreview ? 'pointer' : 'default' }}
       >
         {item.display_icon ? (
-          <SkinImage src={item.display_icon} alts={item.alt_icons} alt={name} className="h-full w-full object-contain" />
+          <SkinImage src={item.animation || item.display_icon} alts={item.alt_icons} alt={name} className="h-full w-full object-contain" />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-xs text-text-secondary">No image</div>
         )}
       </div>
       <p className="line-clamp-1 text-center text-xs text-text-primary">{name}</p>
       <div className="mt-1 flex items-center gap-1 text-xs text-text-secondary">
-        <CurrencyIcon kind="vp" className="h-3.5 w-3.5" />
-        {item.discounted_price.toLocaleString()}
+        {itemPrice > 0 ? (
+          <>
+            <CurrencyIcon kind="vp" className="h-3.5 w-3.5" />
+            {itemPrice.toLocaleString()}
+          </>
+        ) : (
+          <span>{language === 'en-US' ? 'Included' : '附贈'}</span>
+        )}
       </div>
       {videoOrigin && canPreview && (
         <SkinVideoModal

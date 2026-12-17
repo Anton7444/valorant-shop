@@ -100,6 +100,7 @@ export interface BundleItem {
   uuid: string;
   name: string;
   display_icon: string;
+  animation?: string;
   base_price: number;
   discounted_price: number;
   discount_percent: number;
@@ -237,6 +238,7 @@ export interface AccessoryOffer {
   item_type: 'spray' | 'buddy' | 'card' | 'title' | 'other';
   name: string;
   display_icon: string;
+  animation?: string;
   cost: number;
 }
 
