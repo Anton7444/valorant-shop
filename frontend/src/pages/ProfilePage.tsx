@@ -365,8 +365,8 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
             <span className="hidden sm:inline"> · </span>{queueLabel(match.queue)}
           </div>
         </div>
-        <div className="hidden w-40 shrink-0 text-right text-xs text-slate-200 sm:block">
-          <div>{new Date(match.started_at).toLocaleString()}</div>
+        <div className="hidden w-28 shrink-0 text-right text-xs text-slate-200 sm:block">
+          <div>{new Date(match.started_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
           <div>{minutes} min</div>
         </div>
         {/* Fixed-width columns so every row lines up, whatever the mode or the numbers */}
@@ -374,9 +374,9 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
         <div className="hidden w-[8.5rem] shrink-0 items-center justify-between text-center md:flex">
           {me && !noRounds &&
             [
-              ['ACS', me.acs],
-              ['ADR', me.adr.toFixed(0)],
-              ['HS%', `${me.hs_pct}%`],
+              ['ACS', me.acs || '–'],
+              ['ADR', me.adr ? me.adr.toFixed(0) : '–'],
+              ['HS%', me.hs_pct ? `${me.hs_pct}%` : '–'],
             ].map(([label, value]) => (
               <div key={label} className="w-10">
                 <div className="text-sm font-bold tabular-nums text-text-primary">{value}</div>
