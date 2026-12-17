@@ -45,7 +45,8 @@ class OwnedSkin(BaseModel):
 
 
 class CatalogSkin(OwnedSkin):
-    price: int | None = None  # VP, only filled in on a bundle's page; None when it varies or is not known
+    price: int | None = None  # VP, only filled in on a bundle's page; None when it is not known
+    price_estimated: bool = False  # True when `price` is the usual price of its edition, not a store price
 
 
 class CatalogResponse(BaseModel):
@@ -166,3 +167,4 @@ class BundleDetailResponse(BaseModel):
     accessories: list[BundleAccessory] = []
     total_price: int | None = None  # sum of the known skin prices
     all_priced: bool = False  # whether every skin has a price (so the total is complete)
+    total_estimated: bool = False  # whether some of the prices in the total are estimates

@@ -492,21 +492,29 @@ def get_bundle_detail(uuid: str) -> BundleDetailResponse | None:
     wanted = set(entry["items"])
     skins = [s for s in get_catalog().skins if s.uuid in wanted]
     # Prices: the store price list (what anyone signed in loaded in the last hours) where it has the skin,
-    # otherwise Riot's fixed price for Select / Deluxe / Premium editions. Ultra, Exclusive and knives
-    # have no fixed price and are only known while they are in the store.
+    # otherwise the usual price of its edition: fixed for Select / Deluxe / Premium (Riot's own price-tier
+    # page), and the usual 2,175 / 2,475 for Exclusive / Ultra weapons, which Riot lists as "varies" (an estimate).
+    # Knives have no usual price, so they are only priced while they are in the store.
     known: dict[str, int] = {}
     for _, index in _prices.values():
         known.update(index.vp)
+    fixed = {"select": 875, "deluxe": 1275, "premium": 1775}
+    usual = {"exclusive": 2175, "ultra": 2475}
     for skin in skins:
         ids = [lv.uuid.lower() for lv in skin.levels] + [skin.uuid.lower()]
         price = next((known[i] for i in ids if i in known), None)
-        if price is None and skin.weapon != "Melee":
-            price = {"select": 875, "deluxe": 1275, "premium": 1775}.get(skin.content_tier_name.lower().split()[0])
+        edition = skin.content_tier_name.lower().split()[0] if skin.content_tier_name else ""
+        if price is None and skin.weapon not in ("Melee", ""):
+            price = fixed.get(edition)
+            if price is None:
+                price = usual.get(edition)
+                skin.price_estimated = price is not None
         skin.price = price
     prices = [s.price for s in skins if s.price is not None]
     return BundleDetailResponse(
         total_price=sum(prices) if prices else None,
         all_priced=bool(skins) and len(prices) == len(skins),
+        total_estimated=any(s.price_estimated for s in skins),
         uuid=entry["uuid"], name=entry["name"], sub_text=entry["sub_text"], description=entry["description"],
         image=entry["image"], promo=entry["promo"], skins=skins, accessories=entry["accessories"],
     )
