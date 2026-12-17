@@ -4,8 +4,8 @@ import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.models.auth import SessionData
-from app.models.store import AccessoryStoreResponse, BundleResponse, CatalogResponse, DailyStoreResponse, InventoryResponse, NightMarketResponse, Wallet
-from app.services import storefront
+from app.models.store import AccessoryStoreResponse, BundleHistoryResponse, BundleResponse, CatalogResponse, DailyStoreResponse, InventoryResponse, NightMarketResponse, Wallet
+from app.services import asset_cache, storefront
 from app.accounts import accounts
 from app.services import account_session
 from app.session_store import store
@@ -154,6 +154,12 @@ async def inventory(session: SessionData = Depends(get_session)) -> InventoryRes
         except (httpx.HTTPStatusError, httpx.RequestError):
             pass
     return await storefront.get_inventory(owned_ids, prices, variants)
+
+
+@router.get("/bundles/all", response_model=BundleHistoryResponse)
+async def all_bundles() -> BundleHistoryResponse:
+    # Static game data; no login needed.
+    return BundleHistoryResponse(bundles=asset_cache.all_bundles())
 
 
 @router.get("/catalog", response_model=CatalogResponse)
