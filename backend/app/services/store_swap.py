@@ -13,8 +13,12 @@ _COLLECTIONS = (
     "Smite", "Elderflame", "Winterwunderland", "Rupture",
     # widely named in "worst skins" lists (GameRiv, EarlyGame, DOT Esports, pro players)
     "Minima", "Spline", "Undercity", "Horizon", "Silvanus", "Sensation", "Avalanche", "Nebula", "Aristocrat", "Galleria",
+    # whole collections that players call weak across the board
+    "Schema", "Prism", "Infinity", "POLYfrog",
 )
-_SINGLES = {"schema vandal", "prism operator", "infinity bulldog", "polyfrog marshal"}
+_SINGLES: set[str] = set()
+# "Prism II" / "Prism III" are other collections
+_EXCLUDED_PREFIXES = ("prism ii",)
 
 _pool_cache: tuple[int, list[dict]] | None = None
 
@@ -31,6 +35,8 @@ def _pool() -> list[dict]:
         if not skin.get("contentTierUuid") or not skin.get("displayIcon"):
             continue
         if asset_cache.get_skin_weapon(skin["uuid"]) in ("", "Melee"):
+            continue
+        if lower.startswith(_EXCLUDED_PREFIXES):
             continue
         if lower in _SINGLES or any(lower.startswith(c.lower() + " ") for c in _COLLECTIONS):
             picks.append(skin)
