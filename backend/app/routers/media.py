@@ -1,6 +1,7 @@
 import asyncio
 import hashlib
 import logging
+import re
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -18,12 +19,35 @@ ALLOWED_HOSTS = {"media.valorant-api.com", "valorant.dyn.riotcdn.net"}
 FORWARD_REQUEST_HEADERS = ("range", "if-range")
 FORWARD_RESPONSE_HEADERS = ("content-type", "content-length", "content-range", "accept-ranges", "etag", "last-modified")
 
+# valorant-api pictures look like /bundles/<uuid>/displayicon.png; nothing else is resized or kept on disk
+_THUMB_PATH = re.compile(r"/[a-z]+/[0-9a-fA-F-]{36}/[A-Za-z0-9_-]{1,64}\.(?:png|jpg|jpeg|webp)")
+
+
+def _plain_https(u: str, hosts: set[str]):
+    """The parsed URL when it is a plain https link to one of `hosts` (no login part, port, query or fragment)."""
+    try:
+        parsed = urlparse(u)
+        port = parsed.port
+    except ValueError:  # e.g. a port that is not a number
+        return None
+    if (
+        parsed.scheme != "https"
+        or parsed.hostname not in hosts
+        or parsed.username is not None
+        or parsed.password is not None
+        or port is not None
+        or parsed.params
+        or parsed.query
+        or parsed.fragment
+    ):
+        return None
+    return parsed
+
 
 @router.get("/video")
 async def proxy_video(u: str, request: Request):
     """Stream a skin demo video through this server (supports Range, so seeking works)."""
-    parsed = urlparse(u)
-    if parsed.scheme != "https" or parsed.hostname not in ALLOWED_HOSTS:
+    if _plain_https(u, ALLOWED_HOSTS) is None:
         raise HTTPException(status_code=400, detail="Unsupported media URL")
 
     headers = {k: v for k, v in request.headers.items() if k.lower() in FORWARD_REQUEST_HEADERS}
@@ -86,7 +110,7 @@ async def make_thumb(u: str, w: int) -> Path | None:
             return path
         try:
             THUMB_DIR.mkdir(parents=True, exist_ok=True)
-            async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, read=60.0), follow_redirects=True) as client:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(20.0, read=60.0), follow_redirects=False) as client:
                 resp = await client.get(u)
             if resp.status_code != 200 or len(resp.content) > MAX_SOURCE_BYTES:
                 return None
@@ -100,8 +124,10 @@ async def make_thumb(u: str, w: int) -> Path | None:
 @router.get("/thumb")
 async def thumbnail(u: str, w: int = 480):
     """A resized WebP of a valorant-api picture; falls back to the original if it cannot be made."""
-    parsed = urlparse(u)
-    if parsed.scheme != "https" or parsed.hostname != "media.valorant-api.com":
+    # Only real valorant-api picture paths, with no query string: otherwise every made-up variant
+    # (?a=1, ?a=2, ...) would be fetched, re-encoded and kept on disk forever.
+    parsed = _plain_https(u, {"media.valorant-api.com"})
+    if parsed is None or not _THUMB_PATH.fullmatch(parsed.path):
         raise HTTPException(status_code=400, detail="Unsupported media URL")
     # only the sizes the site uses, so the number of copies kept on disk stays bounded
     w = min((160, 480, 1280), key=lambda size: abs(size - w))
