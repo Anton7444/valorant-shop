@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom';
 import * as api from '../api/client';
 import type { BundleDetail } from '../types';
 import AppHeader from '../components/AppHeader';
+import PlaceholderImage from '../components/PlaceholderImage';
 import SkinCollectionCard from '../components/SkinCollectionCard';
 import CurrencyIcon from '../components/CurrencyIcon';
 import { useLanguage } from '../context/useLanguage';
@@ -37,12 +38,17 @@ export default function BundleDetailPage() {
         {error ? (
           <p className="py-20 text-center text-accent-red">{error}</p>
         ) : !bundle ? (
-          <div className="mt-6 aspect-[16/7] animate-pulse rounded-lg bg-bg-card" />
+          <div className="mt-6 aspect-video max-h-[420px] animate-pulse rounded-lg bg-bg-card" />
         ) : (
           <>
             <div className="mt-4 overflow-hidden rounded-lg border border-border bg-bg-card">
               {bundle.image && (
-                <img src={api.thumb(bundle.image, 1280)} alt={name} decoding="async" className="max-h-[420px] w-full object-cover" />
+                <PlaceholderImage
+                  src={api.thumb(bundle.image, 1280)}
+                  alt={name}
+                  className="aspect-video max-h-[420px] w-full"
+                  imgClassName="object-cover"
+                />
               )}
               <div className="p-5">
                 <h2 className="font-display text-2xl uppercase tracking-[0.12em] text-text-primary">{name}</h2>
