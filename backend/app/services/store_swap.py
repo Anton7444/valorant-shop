@@ -17,8 +17,7 @@ _COLLECTIONS = (
     "Schema", "Prism", "Infinity", "POLYfrog",
 )
 _SINGLES: set[str] = set()
-# "Prism II" / "Prism III" are other collections
-_EXCLUDED_PREFIXES = ("prism ii",)
+_EXCLUDED_PREFIXES: tuple[str, ...] = ()
 
 _pool_cache: tuple[int, list[dict]] | None = None
 
