@@ -16,7 +16,7 @@ class Settings(BaseSettings):
     ACCOUNT_KEY: str = ""  # Fernet key for the stored Riot cookies; if empty one is created next to ACCOUNT_DB
     OCI_KMS_KEY_ID: str = ""  # when set, the Fernet key is wrapped by this Oracle Vault key instead of sitting on disk
     OCI_KMS_ENDPOINT: str = ""  # the vault's cryptographic endpoint
-    MAX_ACCOUNTS: int = 200
+    MAX_ACCOUNTS: int = 5000
     DEVICE_IDLE_DAYS: int = 90  # a signed-in device nobody uses for this long is signed out
     RIOT_IDLE_DAYS: int = 30  # a linked Riot login on an account that is not used for this long is deleted
     KEEPALIVE_HOURS: float = 6.0
