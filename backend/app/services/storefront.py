@@ -420,6 +420,15 @@ async def fetch_price_index(access_token: str, entitlements_token: str, shard: s
 
 # Typical VP price of a non-melee skin by edition, for skins that are no longer sold (so have no offer).
 _EDITION_VP = {"select": 875, "deluxe": 1275, "premium": 1775, "exclusive": 2175, "ultra": 2475}
+# Knives in the shop have always cost twice what a weapon of the same edition does
+# (Premium 3,550, Exclusive 4,350, Ultra 4,950), so that is the estimate when a knife is not on sale.
+_MELEE_FACTOR = 2
+
+
+def edition_price(tier_name: str, weapon: str) -> int:
+    """The usual VP price of a skin's edition, doubled for knives. 0 when the edition is unknown."""
+    base = _EDITION_VP.get(tier_name.lower().split()[0], 0) if tier_name else 0
+    return base * _MELEE_FACTOR if weapon == "Melee" else base
 
 
 async def get_inventory(
@@ -465,8 +474,8 @@ async def get_inventory(
         for skin in owned:
             ids = [lv.uuid.lower() for lv in skin.levels] + [skin.uuid.lower()]
             price = next((prices.vp[i] for i in ids if i in prices.vp), 0)
-            if not price and skin.weapon != "Melee":
-                price = _EDITION_VP.get(skin.content_tier_name.lower().split()[0], 0)
+            if not price:
+                price = edition_price(skin.content_tier_name, skin.weapon)
                 estimated += 1 if price else 0
             if not price:
                 unpriced += 1
@@ -494,7 +503,7 @@ def get_bundle_detail(uuid: str) -> BundleDetailResponse | None:
     # Prices: the store price list (what anyone signed in loaded in the last hours) where it has the skin,
     # otherwise the usual price of its edition: fixed for Select / Deluxe / Premium (Riot's own price-tier
     # page), and the usual 2,175 / 2,475 for Exclusive / Ultra weapons, which Riot lists as "varies" (an estimate).
-    # Knives have no usual price, so they are only priced while they are in the store.
+    # Knives cost twice their edition's weapon price, which is always an estimate unless they are in the store.
     known: dict[str, int] = {}
     for _, index in _prices.values():
         known.update(index.vp)
@@ -504,11 +513,15 @@ def get_bundle_detail(uuid: str) -> BundleDetailResponse | None:
         ids = [lv.uuid.lower() for lv in skin.levels] + [skin.uuid.lower()]
         price = next((known[i] for i in ids if i in known), None)
         edition = skin.content_tier_name.lower().split()[0] if skin.content_tier_name else ""
-        if price is None and skin.weapon not in ("Melee", ""):
-            price = fixed.get(edition)
-            if price is None:
-                price = usual.get(edition)
+        if price is None and skin.weapon:
+            if skin.weapon == "Melee":
+                price = edition_price(skin.content_tier_name, skin.weapon) or None
                 skin.price_estimated = price is not None
+            else:
+                price = fixed.get(edition)
+                if price is None:
+                    price = usual.get(edition)
+                    skin.price_estimated = price is not None
         skin.price = price
     prices = [s.price for s in skins if s.price is not None]
     return BundleDetailResponse(
