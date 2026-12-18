@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from app.accounts import AccountsFull, accounts
 from app.config import settings
 from app.routers.auth import _check_rate_limit, _client_ip, _get_token_from_header
-from app.services import account_session, google_auth, riot_auth, riot_refresh, storefront
+from app.services import account_session, google_auth, riot_auth, riot_refresh, storefront, store_swap
 
 logger = logging.getLogger(__name__)
 
@@ -196,3 +196,14 @@ async def admin_set_price(body: PriceBody, request: Request) -> dict:
     _admin(request)
     accounts.set_price_override(body.uuid, body.price)
     return {"status": "ok", "uuid": body.uuid.lower(), "price": body.price}
+
+
+@router.post("/account/admin/flags/{name}")
+async def admin_toggle_flag(name: str, request: Request) -> dict:
+    """Switch a site-wide flag on or off (owner only); the new state is returned."""
+    _admin(request)
+    if name != store_swap.FLAG:
+        raise HTTPException(status_code=404, detail="Unknown flag")
+    on = not accounts.flag(name)
+    accounts.set_flag(name, on)
+    return {"name": name, "on": on}

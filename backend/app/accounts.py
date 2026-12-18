@@ -129,6 +129,9 @@ class AccountStore:
             CREATE TABLE IF NOT EXISTS price_overrides (
               uuid TEXT PRIMARY KEY, price INTEGER NOT NULL, updated REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS site_flags (
+              name TEXT PRIMARY KEY, on_ INTEGER NOT NULL DEFAULT 0, updated REAL NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS match_index (puuid TEXT PRIMARY KEY, done REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS matches (
               puuid TEXT NOT NULL, match_id TEXT NOT NULL, started REAL NOT NULL, stored REAL NOT NULL,
@@ -200,6 +203,22 @@ class AccountStore:
                     "ON CONFLICT(uuid) DO UPDATE SET price=excluded.price, updated=excluded.updated",
                     (uuid, price, time.time()),
                 )
+            self._db.commit()
+
+    # -- site-wide flags (switched by the owner, seen by everyone) ----------------------------
+
+    def flag(self, name: str) -> bool:
+        with self._lock:
+            row = self._db.execute("SELECT on_ FROM site_flags WHERE name=?", (name,)).fetchone()
+        return bool(row and row["on_"])
+
+    def set_flag(self, name: str, on: bool) -> None:
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO site_flags (name, on_, updated) VALUES (?,?,?) "
+                "ON CONFLICT(name) DO UPDATE SET on_=excluded.on_, updated=excluded.updated",
+                (name, 1 if on else 0, time.time()),
+            )
             self._db.commit()
 
     def delete_account(self, sub: str) -> None:

@@ -214,3 +214,8 @@ export function getAdminPrices(params: { kind: 'knife' | 'other'; q: string; onl
 export function setAdminPrice(uuid: string, price: number | null): Promise<{ status: string }> {
   return request('/api/account/admin/prices', { method: 'PUT', body: JSON.stringify({ uuid, price }) });
 }
+
+/** Owner only: flip a site-wide flag; the new state comes back. */
+export function toggleSiteFlag(name: string): Promise<{ name: string; on: boolean }> {
+  return request(`/api/account/admin/flags/${encodeURIComponent(name)}`, { method: 'POST' });
+}

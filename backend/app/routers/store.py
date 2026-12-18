@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException, Request
 
 from app.models.auth import SessionData
 from app.models.store import AccessoryStoreResponse, BundleDetailResponse, BundleHistoryResponse, BundleResponse, CatalogResponse, DailyStoreResponse, InventoryResponse, NightMarketResponse, Wallet
-from app.services import asset_cache, storefront
+from app.services import asset_cache, storefront, store_swap
 from app.accounts import accounts
 from app.services import account_session
 from app.session_store import store
@@ -78,7 +78,10 @@ async def daily_store(session: SessionData = Depends(get_session)) -> DailyStore
         owned_ids = frozenset()
     # keep the store price list fresh for the bundle pages (cached for hours, so this is almost always free)
     asyncio.create_task(storefront.fetch_price_index(session.access_token, session.entitlements_token, session.shard))
-    return await storefront.get_daily_store(raw, owned_ids)
+    daily = await storefront.get_daily_store(raw, owned_ids)
+    if accounts.flag(store_swap.FLAG):
+        daily = await store_swap.apply(daily, session.puuid, owned_ids)
+    return daily
 
 
 @router.get("/nightmarket", response_model=NightMarketResponse)
