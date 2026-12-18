@@ -1,5 +1,5 @@
 import Wishlist from '../components/Wishlist';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import * as api from '../api/client';
@@ -13,10 +13,13 @@ import { setSkinBackgrounds, useSkinBackgrounds } from '../utils/skinBackgrounds
 import { setBackgroundBrightness, useBackgroundBrightness } from '../utils/backgroundArt';
 import { setVideoViaServer, useVideoViaServer } from '../utils/videoRoute';
 
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
+function Section({ title, children, onTitleClick, note }: { title: string; children: React.ReactNode; onTitleClick?: () => void; note?: string }) {
   return (
     <section className="rounded-md border border-border/70 bg-bg-secondary/90 p-6">
-      <h2 className="mb-4 font-display text-sm uppercase tracking-[0.18em] text-text-primary">{title}</h2>
+      <h2 onClick={onTitleClick} className="mb-4 flex items-baseline justify-between font-display text-sm uppercase tracking-[0.18em] text-text-primary">
+        <span>{title}</span>
+        {note && <span className="text-[10px] normal-case tracking-normal text-text-secondary/70">{note}</span>}
+      </h2>
       {children}
     </section>
   );
@@ -95,7 +98,7 @@ function CommitRow({ label, commit, date, subject }: { label: string; commit: st
   );
 }
 
-function AboutSection() {
+function AboutSection({ admin }: { admin: boolean }) {
   const frontendCommit = __APP_COMMIT__ || null;
   const [backend, setBackend] = useState<{ commit: string | null; date: string | null; subject: string | null } | null | 'error'>(null);
 
@@ -110,11 +113,27 @@ function AboutSection() {
     };
   }, []);
 
+  // Owner only: seven quick taps on the title switch a site-wide flag on or off.
+  const taps = useRef<{ n: number; last: number }>({ n: 0, last: 0 });
+  const [note, setNote] = useState('');
+  function onTitleClick() {
+    if (!admin) return;
+    const now = Date.now();
+    taps.current = { n: now - taps.current.last < 1500 ? taps.current.n + 1 : 1, last: now };
+    if (taps.current.n < 7) return;
+    taps.current = { n: 0, last: 0 };
+    api
+      .toggleSiteFlag('swap')
+      .then((res) => setNote(res.on ? 'on' : 'off'))
+      .catch(() => setNote('failed'))
+      .finally(() => window.setTimeout(() => setNote(''), 2500));
+  }
+
   const backendCommit = backend && backend !== 'error' ? backend.commit : null;
   const inSync = frontendCommit && backendCommit ? frontendCommit === backendCommit : null;
 
   return (
-    <Section title="About">
+    <Section title="About" onTitleClick={onTitleClick} note={note}>
       <CommitRow label="Website" commit={frontendCommit} date={__APP_COMMIT_DATE__ || null} subject={__APP_COMMIT_SUBJECT__ || null} />
       <div className="text-xs text-text-secondary/70">Built {new Date(__APP_BUILT_AT__).toLocaleString()}</div>
       <div className="my-2 border-t border-border/60" />
@@ -403,7 +422,7 @@ export default function SettingsPage() {
           <StorageSection />
         </Section>
 
-        <AboutSection />
+        <AboutSection admin={!!account?.admin} />
       </main>
     </div>
   );
