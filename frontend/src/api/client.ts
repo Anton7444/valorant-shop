@@ -1,4 +1,5 @@
 import type {
+  AdminPriceRow,
   AccountInfo,
   AccountSettings,
   BattlePassResponse,
@@ -202,4 +203,14 @@ export function getBattlePass(): Promise<BattlePassResponse> {
 
 export function getMatches(start: number): Promise<MatchesResponse> {
   return request(`/api/profile/matches?start=${start}`);
+}
+
+export function getAdminPrices(params: { kind: 'knife' | 'other'; q: string; only: string; offset: number }): Promise<{ total: number; skins: AdminPriceRow[] }> {
+  const qs = new URLSearchParams({ kind: params.kind, q: params.q, only: params.only, offset: String(params.offset) });
+  return request(`/api/account/admin/prices?${qs}`);
+}
+
+/** Set a manual VP price for a skin (the owner only); null removes it again. */
+export function setAdminPrice(uuid: string, price: number | null): Promise<{ status: string }> {
+  return request('/api/account/admin/prices', { method: 'PUT', body: JSON.stringify({ uuid, price }) });
 }
