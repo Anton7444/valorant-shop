@@ -4,6 +4,7 @@ import type { Bundle, BundleItem } from '../types';
 import { staggerStyle, trackPointer } from '../utils/spotlight';
 import SkinVideoModal from './SkinVideoModal';
 import SkinImage from './SkinImage';
+import PlaceholderImage from './PlaceholderImage';
 import { useLanguage } from '../context/useLanguage';
 import { localizedName } from '../context/languageNames';
 
@@ -68,11 +69,12 @@ export default function BundleCard({ bundle }: BundleCardProps) {
 
       {/* Bundle image if available */}
       {bundle.display_icon && (
-        <div className="flex justify-center bg-bg-primary/50 p-4">
-          <img
+        <div className="bg-bg-primary/50 p-4">
+          <PlaceholderImage
             src={bundle.display_icon}
             alt={bundleName}
-            className="max-h-40 object-contain transition-transform duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/bundle:scale-105"
+            className="h-40 w-full"
+            imgClassName="object-contain transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/bundle:scale-105"
           />
         </div>
       )}
