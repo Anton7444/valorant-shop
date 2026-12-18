@@ -126,6 +126,9 @@ class AccountStore:
               k TEXT PRIMARY KEY, sub TEXT NOT NULL, created REAL NOT NULL, last_used REAL NOT NULL
             );
             CREATE INDEX IF NOT EXISTS devices_sub ON devices(sub);
+            CREATE TABLE IF NOT EXISTS price_overrides (
+              uuid TEXT PRIMARY KEY, price INTEGER NOT NULL, updated REAL NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS match_index (puuid TEXT PRIMARY KEY, done REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS matches (
               puuid TEXT NOT NULL, match_id TEXT NOT NULL, started REAL NOT NULL, stored REAL NOT NULL,
@@ -177,6 +180,27 @@ class AccountStore:
             "sub": r["sub"], "email": r["email"], "name": r["name"], "picture": r["picture"], "created": r["created"],
             "settings": s, "seen": json.loads(r["seen"] or "{}"), "riot_state": r["riot_state"], "puuid": r["riot_puuid"],
         }
+
+    # -- manual skin prices (the owner fills in or corrects a VP price) -------------------------
+
+    def price_overrides(self) -> dict[str, int]:
+        with self._lock:
+            rows = self._db.execute("SELECT uuid, price FROM price_overrides").fetchall()
+        return {r["uuid"]: r["price"] for r in rows}
+
+    def set_price_override(self, uuid: str, price: int | None) -> None:
+        """Store a manual price for a skin; None removes it again."""
+        uuid = uuid.lower()
+        with self._lock:
+            if price is None:
+                self._db.execute("DELETE FROM price_overrides WHERE uuid=?", (uuid,))
+            else:
+                self._db.execute(
+                    "INSERT INTO price_overrides (uuid, price, updated) VALUES (?,?,?) "
+                    "ON CONFLICT(uuid) DO UPDATE SET price=excluded.price, updated=excluded.updated",
+                    (uuid, price, time.time()),
+                )
+            self._db.commit()
 
     def delete_account(self, sub: str) -> None:
         with self._lock:

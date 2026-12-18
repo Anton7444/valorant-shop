@@ -13,6 +13,8 @@ export interface AccountInfo {
   riot: { state: 'none' | 'linked' | 'expired'; puuid: string | null };
   settings: AccountSettings;
   seen?: { store?: string; night?: string };
+  /** True for the site owner's account, which may edit skin prices in Settings. */
+  admin?: boolean;
 }
 
 export interface SessionResponse {
@@ -333,4 +335,17 @@ export interface BundleDetail {
 
 export interface BundleHistoryResponse {
   bundles: BundleHistoryEntry[];
+}
+
+export type PriceSource = 'manual' | 'store' | 'wiki' | 'edition' | 'estimate' | 'none';
+
+export interface AdminPriceRow {
+  uuid: string;
+  name: string;
+  weapon: string;
+  icon: string;
+  tier: string;
+  price: number | null;
+  source: PriceSource;
+  manual: number | null;
 }
