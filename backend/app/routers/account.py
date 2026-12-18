@@ -7,7 +7,7 @@ from pydantic import BaseModel, Field
 from app.accounts import AccountsFull, accounts
 from app.config import settings
 from app.routers.auth import _check_rate_limit, _client_ip, _get_token_from_header
-from app.services import account_session, google_auth, riot_auth, riot_refresh
+from app.services import account_session, google_auth, riot_auth, riot_refresh, storefront
 
 logger = logging.getLogger(__name__)
 
@@ -27,6 +27,11 @@ class SettingsBody(BaseModel):
     metal_cards: bool | None = None
 
 
+class PriceBody(BaseModel):
+    uuid: str = Field(min_length=8, max_length=64)
+    price: int | None = Field(default=None, ge=0, le=100_000)  # None removes the manual price
+
+
 class SeenBody(BaseModel):
     store: str | None = Field(default=None, max_length=2000)
     night: str | None = Field(default=None, max_length=2000)
@@ -43,6 +48,7 @@ def summary(sub: str) -> dict:
         "riot": {"state": a["riot_state"], "puuid": a["puuid"]},  # state: none | linked | expired
         "settings": a["settings"],
         "seen": a["seen"],
+        "admin": a["email"].lower() in settings.admin_emails_list,
     }
 
 
@@ -138,3 +144,55 @@ async def delete_account(request: Request) -> dict:
     _, sub = _current(request)
     accounts.delete_account(sub)
     return {"status": "ok"}
+
+
+def _admin(request: Request) -> str:
+    """Only the owner's Google account (ADMIN_EMAILS) may edit skin prices."""
+    _, sub = _current(request)
+    a = accounts.get(sub)
+    if a is None or a["email"].lower() not in settings.admin_emails_list:
+        raise HTTPException(status_code=403, detail="Not allowed")
+    return sub
+
+
+@router.get("/account/admin/prices")
+async def admin_prices(
+    request: Request,
+    kind: str = "knife",  # knife | other
+    q: str = "",
+    only: str = "all",  # all | missing (no firm price) | manual
+    offset: int = 0,
+    limit: int = 60,
+) -> dict:
+    """Skins with the price the site shows for each, and where it comes from, for the price editor in Settings."""
+    _admin(request)
+    known = storefront.known_store_prices()
+    overrides = accounts.price_overrides()
+    needle = q.strip().lower()
+    rows = []
+    for skin in storefront.get_catalog().skins:
+        if (skin.weapon == "Melee") != (kind == "knife"):
+            continue
+        if needle and needle not in skin.name.lower() and needle not in skin.weapon.lower():
+            continue
+        price, source = storefront.resolve_price(skin, known, overrides)
+        if only == "manual" and source != "manual":
+            continue
+        if only == "missing" and source in ("manual", "store", "wiki", "edition"):
+            continue
+        rows.append(
+            {
+                "uuid": skin.uuid, "name": skin.name, "weapon": skin.weapon, "icon": skin.display_icon,
+                "tier": skin.content_tier_name, "price": price, "source": source, "manual": overrides.get(skin.uuid.lower()),
+            }
+        )
+    rows.sort(key=lambda r: (r["source"] not in ("none", "estimate"), r["name"].lower()))
+    limit = max(1, min(limit, 200))
+    return {"total": len(rows), "skins": rows[max(0, offset) : max(0, offset) + limit]}
+
+
+@router.put("/account/admin/prices")
+async def admin_set_price(body: PriceBody, request: Request) -> dict:
+    _admin(request)
+    accounts.set_price_override(body.uuid, body.price)
+    return {"status": "ok", "uuid": body.uuid.lower(), "price": body.price}

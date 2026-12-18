@@ -6,6 +6,7 @@ import * as api from '../api/client';
 import AppHeader from '../components/AppHeader';
 import GoogleSignIn from '../components/GoogleSignIn';
 import StorageSection from '../components/StorageSection';
+import PriceEditor from '../components/PriceEditor';
 import { applyAccountSettings } from '../utils/accountSettings';
 import { setMetalCards, useMetalCards } from '../utils/metalCards';
 import { setSkinBackgrounds, useSkinBackgrounds } from '../utils/skinBackgrounds';
@@ -393,6 +394,11 @@ export default function SettingsPage() {
             <p className="mt-2 text-xs text-text-secondary/70">These settings are saved in this browser. Sign in with Google to keep them on every device.</p>
           )}
         </Section>
+        {account?.admin && (
+          <Section title="Skin prices">
+            <PriceEditor />
+          </Section>
+        )}
         <Section title="Storage">
           <StorageSection />
         </Section>
