@@ -1,14 +1,24 @@
 import asyncio
 import logging
+from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
 
-from app.models.auth import SessionData
-from app.models.store import AccessoryStoreResponse, BundleDetailResponse, BundleHistoryResponse, BundleResponse, CatalogResponse, DailyStoreResponse, InventoryResponse, NightMarketResponse, Wallet
-from app.services import asset_cache, storefront, store_swap
 from app.accounts import accounts
-from app.services import account_session
+from app.models.auth import SessionData
+from app.models.store import (
+    AccessoryStoreResponse,
+    BundleDetailResponse,
+    BundleHistoryResponse,
+    BundleResponse,
+    CatalogResponse,
+    DailyStoreResponse,
+    InventoryResponse,
+    NightMarketResponse,
+    Wallet,
+)
+from app.services import account_session, asset_cache, store_cache, store_swap, storefront
 from app.session_store import store
 
 logger = logging.getLogger(__name__)
@@ -36,6 +46,9 @@ async def get_session(request: Request) -> SessionData:
     raise HTTPException(status_code=401, detail="Session expired. Please log in again.")
 
 
+StoreSession = Annotated[SessionData, Depends(get_session)]
+
+
 def _handle_riot_error(exc: Exception) -> HTTPException:
     """Convert Riot API errors to appropriate HTTP responses."""
     if isinstance(exc, httpx.HTTPStatusError):
@@ -60,22 +73,21 @@ def _handle_riot_error(exc: Exception) -> HTTPException:
     return HTTPException(status_code=500, detail="Unexpected error fetching store data")
 
 
-@router.get("/daily", response_model=DailyStoreResponse)
-async def daily_store(session: SessionData = Depends(get_session)) -> DailyStoreResponse:
+async def _owned_markers(session: SessionData) -> frozenset[str]:
+    # The shared fetch can finish and warm the cache even if this optional overlay times out.
     try:
-        raw = await storefront.fetch_storefront(
-            session.access_token, session.entitlements_token, session.puuid, session.shard
-        )
+        return await asyncio.wait_for(store_cache.owned(session), timeout=1.0)
+    except (httpx.HTTPError, TimeoutError):
+        logger.warning("Could not fetch entitlements; skipping owned markers")
+        return frozenset()
+
+
+@router.get("/daily", response_model=DailyStoreResponse)
+async def daily_store(session: StoreSession) -> DailyStoreResponse:
+    try:
+        raw, owned_ids = await asyncio.gather(store_cache.shop(session), _owned_markers(session))
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
         raise _handle_riot_error(exc)
-    try:
-        owned_ids = await storefront.fetch_owned_skin_level_ids(
-            session.access_token, session.entitlements_token, session.puuid, session.shard
-        )
-    except (httpx.HTTPStatusError, httpx.RequestError):
-        # Ownership is a nice-to-have overlay; never fail the store over it.
-        logger.warning("Could not fetch entitlements; skipping owned markers")
-        owned_ids = frozenset()
     # keep the store price list fresh for the bundle pages (cached for hours, so this is almost always free)
     asyncio.create_task(storefront.fetch_price_index(session.access_token, session.entitlements_token, session.shard))
     daily = await storefront.get_daily_store(raw, owned_ids)
@@ -85,41 +97,30 @@ async def daily_store(session: SessionData = Depends(get_session)) -> DailyStore
 
 
 @router.get("/nightmarket", response_model=NightMarketResponse)
-async def night_market(session: SessionData = Depends(get_session)) -> NightMarketResponse:
+async def night_market(session: StoreSession) -> NightMarketResponse:
     try:
-        raw = await storefront.fetch_storefront(
-            session.access_token, session.entitlements_token, session.puuid, session.shard
-        )
+        raw = await store_cache.shop(session)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
         raise _handle_riot_error(exc)
     if not raw.get("BonusStore"):
         return NightMarketResponse(offers=[], seconds_remaining=0)
-    try:
-        owned_ids = await storefront.fetch_owned_skin_level_ids(
-            session.access_token, session.entitlements_token, session.puuid, session.shard
-        )
-    except (httpx.HTTPStatusError, httpx.RequestError):
-        owned_ids = frozenset()
+    owned_ids = await _owned_markers(session)
     return await storefront.get_night_market(raw, owned_ids)
 
 
 @router.get("/accessories", response_model=AccessoryStoreResponse)
-async def accessory_store(session: SessionData = Depends(get_session)) -> AccessoryStoreResponse:
+async def accessory_store(session: StoreSession) -> AccessoryStoreResponse:
     try:
-        raw = await storefront.fetch_storefront(
-            session.access_token, session.entitlements_token, session.puuid, session.shard
-        )
+        raw = await store_cache.shop(session)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
         raise _handle_riot_error(exc)
     return await storefront.get_accessory_store(raw)
 
 
 @router.get("/bundle", response_model=BundleResponse)
-async def featured_bundle(session: SessionData = Depends(get_session)) -> BundleResponse:
+async def featured_bundle(session: StoreSession) -> BundleResponse:
     try:
-        raw = await storefront.fetch_storefront(
-            session.access_token, session.entitlements_token, session.puuid, session.shard
-        )
+        raw = await store_cache.shop(session)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
         raise _handle_riot_error(exc)
     return await storefront.get_featured_bundle(raw)
@@ -132,17 +133,15 @@ async def public_featured_bundle() -> BundleResponse:
 
 
 @router.get("/wallet", response_model=Wallet)
-async def wallet(session: SessionData = Depends(get_session)) -> Wallet:
+async def wallet(session: StoreSession) -> Wallet:
     try:
-        return await storefront.get_wallet(
-            session.access_token, session.entitlements_token, session.puuid, session.shard
-        )
+        return await store_cache.wallet(session)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
         raise _handle_riot_error(exc)
 
 
 @router.get("/inventory", response_model=InventoryResponse)
-async def inventory(session: SessionData = Depends(get_session)) -> InventoryResponse:
+async def inventory(session: StoreSession) -> InventoryResponse:
     try:
         owned_ids = await storefront.fetch_owned_skin_level_ids(
             session.access_token, session.entitlements_token, session.puuid, session.shard

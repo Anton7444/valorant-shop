@@ -18,7 +18,18 @@ const subject = git('log -1 --format=%s') || ''
 
 export default defineConfig({
   base: process.env.VITE_BASE_PATH || '/',
-  plugins: [react(), tailwindcss()],
+  plugins: [
+    react(),
+    tailwindcss(),
+    {
+      name: 'preconnect-api',
+      transformIndexHtml() {
+        const api = process.env.VITE_API_URL
+        if (!api || !/^https?:\/\//.test(api)) return []
+        return [{ tag: 'link', attrs: { rel: 'preconnect', href: new URL(api).origin, crossorigin: true }, injectTo: 'head-prepend' }]
+      },
+    },
+  ],
   define: {
     __APP_COMMIT__: JSON.stringify(commit),
     __APP_COMMIT_DATE__: JSON.stringify(commitDate),

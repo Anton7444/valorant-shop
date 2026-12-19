@@ -72,12 +72,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Only check session if we have a stored token
-    if (!api.getStoredToken()) {
-      setRestoring(false);
-      return;
-    }
+    const token = api.getStoredToken();
+    if (!token) return;
 
-    api.checkSession().then((res) => {
+    let active = true;
+    api.restoreSession().then((res) => {
+      if (!active || api.getStoredToken() !== token) return;
       if (res.valid && res.account) {
         applyAccountSettings(res.account.settings);
         dispatch({ type: 'SESSION_RESTORED', puuid: res.puuid ?? null, account: res.account });
@@ -87,8 +87,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         api.clearToken();
       }
     }).catch(() => {
-      api.clearToken();
-    }).finally(() => setRestoring(false));
+      if (active && api.getStoredToken() === token) api.clearToken();
+    }).finally(() => { if (active) setRestoring(false); });
+    return () => { active = false; };
   }, []);
 
   // Remember every signed-in account so the header can switch between them. Riot logins are named

@@ -1,3 +1,4 @@
+import { thumb } from '../api/client';
 import CurrencyIcon from './CurrencyIcon';
 import { useEffect, useRef, useState } from 'react';
 import type { Bundle, BundleItem } from '../types';
@@ -71,7 +72,8 @@ export default function BundleCard({ bundle }: BundleCardProps) {
       {bundle.display_icon && (
         <div className="bg-bg-primary/50 p-4">
           <PlaceholderImage
-            src={bundle.display_icon}
+            src={thumb(bundle.display_icon, 1280)}
+            loading="lazy"
             alt={bundleName}
             className="h-40 w-full"
             imgClassName="object-contain transition-[opacity,transform] duration-700 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover/bundle:scale-105"
@@ -130,7 +132,7 @@ function BundleItemTile({ item, index }: { item: BundleItem; index: number }) {
         style={{ cursor: canPreview ? 'pointer' : 'default' }}
       >
         {item.display_icon ? (
-          <SkinImage src={item.animation || item.display_icon} alts={item.alt_icons} alt={name} className="h-full w-full object-contain" />
+          <SkinImage loading="lazy" src={item.animation || item.display_icon} alts={item.alt_icons} alt={name} className="h-full w-full object-contain" />
         ) : (
           <div className="flex h-full w-full items-center justify-center text-xs text-text-secondary">No image</div>
         )}

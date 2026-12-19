@@ -43,7 +43,22 @@ All store endpoints require `Authorization: Bearer <session_token>` header.
 |---|---|---|
 | `GET` | `/api/store/daily` | Daily rotating skin offers (4 skins) |
 | `GET` | `/api/store/bundle` | Currently featured bundles |
+| `GET` | `/api/store/nightmarket` | Night Market offers when available |
+| `GET` | `/api/store/accessories` | Weekly accessory offers |
 | `GET` | `/api/store/wallet` | VP and Radianite Point balance |
+
+Each shop request validates the session. Within a worker, the daily store, Night Market,
+accessories and featured bundles share one Riot request per shard and player. The result
+expires at the earliest rotation or after five minutes, whichever comes first. Countdown
+values decrease on cache hits. Ownership markers can lag purchases by 30 seconds and the
+shop wallet by 10 seconds. Inventory and profile requests still fetch fresh balances or
+ownership. Each cache holds at most 256 players in memory.
+
+For live measurements, check the `Server-Timing` response header in the browser's
+Network panel. The `app` duration is in milliseconds and includes time spent waiting
+for Riot. It excludes network time between your browser and the backend.
+
+Run `python checks/check_store_cache.py` from `backend/` to check these paths offline.
 
 ### Health
 

@@ -1,5 +1,9 @@
 // Loading placeholders shaped like the content they stand in for.
 
+export function PageLoader() {
+  return <div role="status" className="mx-auto mt-16 h-7 w-72 animate-pulse rounded bg-bg-card" aria-label="Loading" />;
+}
+
 function Block({ className = '', children }: { className?: string; children?: React.ReactNode }) {
   return <div className={`skeleton ${className}`}>{children}</div>;
 }
