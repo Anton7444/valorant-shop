@@ -213,6 +213,7 @@ export interface Wallet {
 }
 
 export interface DailyStoreResponse {
+  preview?: boolean;
   offers: SkinOffer[];
   seconds_remaining: number;
 }

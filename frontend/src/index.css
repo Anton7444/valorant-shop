@@ -214,11 +214,6 @@ select:focus-visible {
   will-change: transform;
 }
 
-/* Show all four offers immediately, including the last card in the grid. */
-.shop-offer {
-  animation-duration: 180ms;
-}
-
 .card-motion:hover {
   transform: translateY(-6px) scale(1.012);
   border-color: color-mix(in srgb, var(--glow-color, var(--color-accent-red)) 45%, var(--color-border));

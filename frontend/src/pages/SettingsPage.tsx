@@ -4,6 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import * as api from '../api/client';
 import AppHeader from '../components/AppHeader';
+import SavedSignIns from '../components/SavedSignIns';
 import GoogleSignIn from '../components/GoogleSignIn';
 import StorageSection from '../components/StorageSection';
 import PriceEditor from '../components/PriceEditor';
@@ -190,6 +191,7 @@ export default function SettingsPage() {
       const res = await api.googleLogin(credential);
       if (res.status === 'success' && res.session_token && res.account) {
         api.storeToken(res.session_token);
+        if (res.account.riot.state === 'linked') api.preloadDaily();
         applyAccountSettings(res.account.settings);
         dispatch({ type: 'LOGIN_SUCCESS', puuid: res.account.riot.puuid, account: res.account });
       } else {
@@ -277,8 +279,8 @@ export default function SettingsPage() {
           {account ? (
             <div className="space-y-4">
               <p className="text-sm text-text-secondary">
-                Signed in with Google as <span className="text-text-primary">{account.email}</span>. Your linked Riot
-                login and these settings follow you to every device you sign in on.
+                Signed in with Google as <span className="text-text-primary">{account.email}</span>. Your settings and
+                wishlist sync across devices.
               </p>
               <div className="flex flex-wrap gap-3">
                 <button type="button" onClick={() => void handleSignOut()} className={buttonClass}>
@@ -313,8 +315,7 @@ export default function SettingsPage() {
           ) : (
             <div className="space-y-3">
               <p className="text-sm text-text-secondary">
-                Sign in with Google to link your Riot login to your account. Then the shop works on every device and
-                you never have to log in to Riot again.
+                Sign in with Google to sync your settings and wishlist. Your Riot sign-in will stay separate.
               </p>
               <GoogleSignIn onCredential={(c) => void handleGoogle(c)} busy={busy} />
             </div>
@@ -334,40 +335,46 @@ export default function SettingsPage() {
                   <span className="text-text-primary">not linked</span>
                 )}
               </p>
-              <form onSubmit={(e) => void handleLink(e)} className="space-y-3">
-                <textarea
-                  value={cookies}
-                  onChange={(e) => setCookies(e.target.value)}
-                  placeholder="Paste the exported cookies of auth.riotgames.com"
-                  aria-label="Riot cookies"
-                  rows={4}
-                  spellCheck={false}
-                  autoComplete="off"
-                  className="w-full resize-none rounded border border-border bg-bg-primary px-3 py-2.5 text-xs text-text-primary placeholder-text-secondary/50 outline-none transition-colors focus:border-accent-red"
-                />
-                <div className="flex flex-wrap gap-3">
-                  <button type="submit" disabled={busy || !cookies.trim()} className={buttonClass}>
-                    {riotState === 'linked' ? 'Replace Riot login' : 'Link Riot account'}
+              {riotState === 'linked' ? (
+                <button type="button" disabled={busy} onClick={() => void handleUnlink()} className={buttonClass}>
+                  Unlink and delete cookies
+                </button>
+              ) : (
+                <>
+                  <p className="text-sm text-text-secondary">
+                    Open the shop with a separate Riot sign-in on this device. No extension or cookie export is needed.
+                    Your Google account stays in the account menu.
+                  </p>
+                  <SavedSignIns busy={busy} setBusy={setBusy} riotOnly />
+                  <button type="button" disabled={busy} onClick={() => navigate('/?add=1')} className={buttonClass}>
+                    Use another Riot account
                   </button>
-                  {riotState === 'linked' && (
-                    <button type="button" disabled={busy} onClick={() => void handleUnlink()} className={buttonClass}>
-                      Unlink and delete cookies
+                </>
+              )}
+              <details className="space-y-3 text-xs leading-relaxed text-text-secondary">
+                <summary className="cursor-pointer">Manage legacy cookie linking</summary>
+                <p>
+                  Cookies grant access to your Riot account. Linked cookies are stored encrypted on this server
+                  until removed, expired or cleared after inactivity.
+                </p>
+                <form onSubmit={(e) => void handleLink(e)} className="space-y-3">
+                  <textarea
+                    value={cookies}
+                    onChange={(e) => setCookies(e.target.value)}
+                    placeholder="Paste the exported cookies of auth.riotgames.com"
+                    aria-label="Riot cookies"
+                    rows={4}
+                    spellCheck={false}
+                    autoComplete="off"
+                    className="w-full resize-none rounded border border-border bg-bg-primary px-3 py-2.5 text-xs text-text-primary placeholder-text-secondary/50 outline-none transition-colors focus:border-accent-red"
+                  />
+                  <div className="flex flex-wrap gap-3">
+                    <button type="submit" disabled={busy || !cookies.trim()} className={buttonClass}>
+                      {riotState === 'linked' ? 'Replace Riot login' : 'Link Riot account'}
                     </button>
-                  )}
-                </div>
-              </form>
-              <div className="space-y-2 text-xs leading-relaxed text-text-secondary/80">
-                <p>
-                  How: log in at account.riotgames.com in a private window, then export the cookies of{' '}
-                  <span className="text-text-primary">auth.riotgames.com</span> (for example with the Cookie-Editor
-                  extension, JSON or Netscape format) and paste them here.
-                </p>
-                <p>
-                  The cookies are stored encrypted on the server and used only to renew your Riot login by itself. Use a
-                  separate private-window login for this, not the one other tools use. If you stop using the account for
-                  30 days the stored cookies are deleted automatically.
-                </p>
-              </div>
+                  </div>
+                </form>
+              </details>
             </div>
           </Section>
         )}
