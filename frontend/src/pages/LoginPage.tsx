@@ -1,3 +1,4 @@
+import { PageLoader } from '../components/Skeletons';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -18,7 +19,7 @@ function playPromo(video: HTMLVideoElement | null) {
 }
 
 export default function LoginPage() {
-  const { state, dispatch } = useAuth();
+  const { state, dispatch, restoring } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   // "Add account" from the header comes here while still signed in.
@@ -75,6 +76,11 @@ export default function LoginPage() {
         </button>
       </div>
     );
+  }
+
+  // Avoid mounting Google sign-in and flashing the login form on the way to the shop.
+  if (restoring && !adding && !loading) {
+    return <PageLoader />;
   }
 
   if (state.status === 'authenticated' && !adding) {
