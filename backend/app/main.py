@@ -1,19 +1,19 @@
 import asyncio
 import logging
 import time
-from contextlib import asynccontextmanager
 from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 
 logging.basicConfig(level=logging.INFO)
 
-from app import wishlist
 from app import version as version_info
+from app import wishlist
 from app.config import settings
 from app.routers import account, auth, media, profile, store
-from app.services import account_session, asset_cache
+from app.services import account_session, asset_cache, storefront
 
 logger = logging.getLogger(__name__)
 
@@ -94,6 +94,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         yield
     finally:
         keepalive.cancel()
+        await asyncio.gather(keepalive, return_exceptions=True)
+        await storefront.close_client()
 
 
 app = FastAPI(
@@ -119,6 +121,8 @@ async def request_logging_middleware(request: Request, call_next):
     start = time.perf_counter()
     response = await call_next(request)
     duration_ms = (time.perf_counter() - start) * 1000
+    if request.url.path.startswith("/api/store/"):
+        response.headers["Server-Timing"] = f"app;dur={duration_ms:.2f}"
     logger.info(
         "%s %s -> %s (%.0fms)",
         request.method,
