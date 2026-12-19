@@ -86,16 +86,14 @@ export default function AccountSwitcher() {
     if (busy || account.token === current) return;
     setBusy(true);
     setNote(null);
-    const previous = current;
-    api.storeToken(account.token);
     try {
-      const res = await api.checkSession();
+      const res = await api.checkSession(account.token);
+      if (api.getStoredToken() !== current) return;
       if (!res.valid) throw new Error('expired');
+      api.storeToken(account.token);
       // Every page holds the previous account's data, so start over with the new one.
       window.location.reload();
     } catch (err) {
-      if (previous) api.storeToken(previous);
-      else api.clearToken();
       if (err instanceof Error && err.message === 'expired') {
         removeAccount(account.token);
         setAccounts(listAccounts());

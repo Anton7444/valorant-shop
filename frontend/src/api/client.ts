@@ -34,6 +34,15 @@ export function clearToken(): void {
   localStorage.removeItem(TOKEN_KEY);
 }
 
+class RequestError extends Error {
+  readonly status: number;
+
+  constructor(status: number, detail: string) {
+    super(detail);
+    this.status = status;
+  }
+}
+
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
   const headers: Record<string, string> = {};
   if (options?.body) headers['Content-Type'] = 'application/json';
@@ -49,7 +58,7 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
-    throw new Error(body.detail ?? `Request failed: ${res.status}`);
+    throw new RequestError(res.status, body.detail ?? `Request failed: ${res.status}`);
   }
   return res.json();
 }
@@ -96,6 +105,7 @@ export function linkRiot(cookies: string): Promise<AccountActionResponse> {
 }
 
 export function unlinkRiot(): Promise<AccountActionResponse> {
+  initialShop = null;
   return request('/api/account/riot/unlink', { method: 'POST' });
 }
 
@@ -132,32 +142,48 @@ export function getBackendVersion(): Promise<{ commit: string | null; date: stri
   return request('/api/version');
 }
 
-export function checkSession(): Promise<SessionResponse> {
-  return request('/api/auth/session');
+export function checkSession(token?: string): Promise<SessionResponse> {
+  return request('/api/auth/session', token ? { headers: { Authorization: `Bearer ${token}` } } : undefined);
 }
 
 // Start both requests before mounting React on the shop entry points. Only
 // ProtectedRoute can consume the daily result after the session is restored.
 let initialShop: {
   token: string;
-  session: Promise<SessionResponse>;
+  session?: Promise<SessionResponse>;
   daily: Promise<{ data: DailyStoreResponse; received: number }>;
 } | null = null;
 
 export function preloadShop(): void {
+  if (getStoredToken()) preloadDaily(checkSession());
+}
+
+// Fresh sign-ins already have a verified session and can skip a redundant check.
+export function preloadDaily(session?: Promise<SessionResponse>): void {
   const token = getStoredToken();
   if (!token) return;
-  const session = checkSession();
-  const daily = request<DailyStoreResponse>('/api/store/daily')
+  const daily = request<DailyStoreResponse>('/api/store/daily?preview=true')
     .then((data) => ({ data, received: Date.now() }));
   initialShop = { token, session, daily };
   // Either can reject before React attaches its handlers, or never be consumed.
-  void session.catch(() => {});
+  void session?.catch(() => {});
   void daily.catch(() => {});
 }
 
-export function restoreSession(): Promise<SessionResponse> {
-  return initialShop?.token === getStoredToken() ? initialShop.session : checkSession();
+export async function restoreSession(): Promise<SessionResponse> {
+  const token = getStoredToken();
+  const pending = initialShop?.token === token ? initialShop.session : undefined;
+  try {
+    return await (pending ?? checkSession());
+  } catch (error) {
+    // Retry a network interruption or unavailable backend once. An explicit
+    // invalid session is final, and a different account must never be retried.
+    if (!token || !(error instanceof TypeError || (error instanceof RequestError && error.status >= 500))) throw error;
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    if (getStoredToken() !== token) throw error;
+    if (initialShop?.token === token) initialShop = null;
+    return checkSession();
+  }
 }
 
 // Store
@@ -172,6 +198,10 @@ export async function getDailyStore(): Promise<DailyStoreResponse> {
       return { ...data, seconds_remaining: data.seconds_remaining - age };
     }
   }
+  return request('/api/store/daily?preview=true');
+}
+
+export function refreshDailyStore(): Promise<DailyStoreResponse> {
   return request('/api/store/daily');
 }
 

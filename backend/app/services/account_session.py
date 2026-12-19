@@ -4,7 +4,7 @@ ssid cookie whenever it is about to run out."""
 import asyncio
 import logging
 import time
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import httpx
 from fastapi import HTTPException
@@ -80,7 +80,8 @@ async def session_for(sub: str) -> SessionData:
     return SessionData(
         access_token=riot["access_token"], entitlements_token=riot["entitlements"], puuid=riot["puuid"],
         shard=riot["shard"], region=riot["region"],
-        expires_at=datetime.fromtimestamp(riot["expires_at"], timezone.utc),
+        expires_at=datetime.fromtimestamp(riot["expires_at"], UTC),
+        account_sub=sub,
     )
 
 
@@ -94,7 +95,7 @@ async def keepalive_loop() -> None:
                 await _renew(sub)
             try:  # keep the remembered match history current even when nobody opens the profile
                 await profile.index_in_background(await session_for(sub))
-            except Exception:  # noqa: BLE001
-                pass
+            except Exception as exc:  # noqa: BLE001 - isolate players and omit private details
+                logger.debug("Profile indexing skipped (%s)", type(exc).__name__)
             await asyncio.sleep(3)
         await asyncio.sleep(settings.KEEPALIVE_HOURS * 3600)
