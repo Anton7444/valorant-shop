@@ -123,6 +123,8 @@ async def request_logging_middleware(request: Request, call_next):
     duration_ms = (time.perf_counter() - start) * 1000
     if request.url.path.startswith("/api/store/"):
         response.headers["Server-Timing"] = f"app;dur={duration_ms:.2f}"
+    if request.url.path in ("/api/store/daily", "/api/auth/session"):
+        response.headers["Cache-Control"] = "private, no-store"
     logger.info(
         "%s %s -> %s (%.0fms)",
         request.method,

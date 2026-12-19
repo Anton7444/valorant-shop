@@ -7,7 +7,15 @@ from pydantic import BaseModel, Field
 from app.accounts import AccountsFull, accounts
 from app.config import settings
 from app.routers.auth import _check_rate_limit, _client_ip, _get_token_from_header
-from app.services import account_session, google_auth, riot_auth, riot_refresh, storefront, store_swap
+from app.services import (
+    account_session,
+    google_auth,
+    riot_auth,
+    riot_refresh,
+    shop_preload,
+    store_swap,
+    storefront,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -114,6 +122,7 @@ async def link_riot(body: CookiesBody, request: Request) -> dict:
     if other and other != sub:
         return {"status": "error", "error": "This Riot account is already linked to another Google account."}
     accounts.set_riot(sub, riot)
+    shop_preload.forget(sub)
     return {"status": "success", "account": summary(sub)}
 
 
@@ -121,6 +130,7 @@ async def link_riot(body: CookiesBody, request: Request) -> dict:
 async def unlink_riot(request: Request) -> dict:
     _, sub = _current(request)
     accounts.clear_riot(sub)
+    shop_preload.forget(sub)
     return {"status": "success", "account": summary(sub)}
 
 
@@ -143,6 +153,7 @@ async def delete_account(request: Request) -> dict:
     """Deletes the account, every signed-in device and the stored Riot login."""
     _, sub = _current(request)
     accounts.delete_account(sub)
+    shop_preload.forget(sub)
     return {"status": "ok"}
 
 

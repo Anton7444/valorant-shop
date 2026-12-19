@@ -18,7 +18,14 @@ from app.models.store import (
     NightMarketResponse,
     Wallet,
 )
-from app.services import account_session, asset_cache, store_cache, store_swap, storefront
+from app.services import (
+    account_session,
+    asset_cache,
+    shop_preload,
+    store_cache,
+    store_swap,
+    storefront,
+)
 from app.session_store import store
 
 logger = logging.getLogger(__name__)
@@ -83,16 +90,24 @@ async def _owned_markers(session: SessionData) -> frozenset[str]:
 
 
 @router.get("/daily", response_model=DailyStoreResponse)
-async def daily_store(session: StoreSession) -> DailyStoreResponse:
-    try:
-        raw, owned_ids = await asyncio.gather(store_cache.shop(session), _owned_markers(session))
-    except (httpx.HTTPStatusError, httpx.RequestError) as exc:
-        raise _handle_riot_error(exc)
-    # keep the store price list fresh for the bundle pages (cached for hours, so this is almost always free)
-    asyncio.create_task(storefront.fetch_price_index(session.access_token, session.entitlements_token, session.shard))
+async def daily_store(session: StoreSession, preview: bool = False) -> DailyStoreResponse:
+    raw = shop_preload.preview(session) if preview else None
+    if raw is not None and not store_cache.daily_ready(session):
+        is_preview = True
+        owned_ids = frozenset()
+    else:
+        is_preview = False
+        try:
+            raw, owned_ids = await asyncio.gather(store_cache.shop(session), _owned_markers(session))
+        except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+            raise _handle_riot_error(exc)
+        shop_preload.remember(session.account_sub, session, raw)
+        # Keep the price list fresh for the bundle pages.
+        asyncio.create_task(storefront.fetch_price_index(session.access_token, session.entitlements_token, session.shard))
     daily = await storefront.get_daily_store(raw, owned_ids)
     if accounts.flag(store_swap.FLAG):
         daily = await store_swap.apply(daily, session.puuid, owned_ids)
+    daily.preview = is_preview
     return daily
 
 
