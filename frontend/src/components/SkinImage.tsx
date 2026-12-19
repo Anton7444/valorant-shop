@@ -11,12 +11,14 @@ function SkinImageInner({
   alt,
   className,
   loading,
+  fetchPriority,
 }: {
   src: string;
   alts?: string[];
   alt: string;
   className?: string;
   loading?: 'lazy' | 'eager';
+  fetchPriority?: 'high' | 'low' | 'auto';
 }) {
   const candidates = [src, ...alts];
   const [index, setIndex] = useState(0);
@@ -34,6 +36,8 @@ function SkinImageInner({
       src={candidates[Math.min(index, last)]}
       alt={alt}
       loading={loading}
+      fetchPriority={fetchPriority}
+      decoding="async"
       className={className}
       onLoad={(event) => {
         const { naturalWidth, naturalHeight } = event.currentTarget;

@@ -1,10 +1,10 @@
 import CurrencyIcon from './CurrencyIcon';
 import SkinImage from './SkinImage';
-import ReflectiveLayer from './reflective/ReflectiveLayer';
+import { thumb } from '../api/client';
 import { useMetalCards } from '../utils/metalCards';
 import { useSkinBackgrounds } from '../utils/skinBackgrounds';
 import { useBackgroundBrightness } from '../utils/backgroundArt';
-import { useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import type { SkinOffer } from '../types';
 import { useLanguage } from '../context/useLanguage';
 import { localizedName } from '../context/languageNames';
@@ -12,7 +12,40 @@ import SkinVideoModal from './SkinVideoModal';
 import LimitedBadge from './LimitedBadge';
 import { isLimitedEdition } from '../utils/limited';
 import ColorDots from './ColorDots';
-import { staggerStyle, trackPointer } from '../utils/spotlight';
+import { trackPointer } from '../utils/spotlight';
+
+const ReflectiveLayer = lazy(() =>
+  import('./reflective/ReflectiveLayer').catch(() => ({ default: () => <></> })),
+);
+
+// A WebGL context and shader compilation per card can hold up the first paint.
+// Start the decorative layer only once its card has reached the viewport.
+function CardReflection() {
+  const marker = useRef<HTMLSpanElement>(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const target = marker.current;
+    if (!target) return;
+    const observer = new IntersectionObserver(([entry]) => {
+      if (!entry.isIntersecting) return;
+      observer.disconnect();
+      setVisible(true);
+    });
+    observer.observe(target);
+    return () => observer.disconnect();
+  }, []);
+
+  if (!visible) return <span ref={marker} aria-hidden="true" className="pointer-events-none absolute inset-0" />;
+  return (
+    <Suspense fallback={null}>
+      <ReflectiveLayer
+        radius={8}
+        intensity={0.4}
+        className="pointer-events-none absolute inset-0 z-10 h-full w-full opacity-35 mix-blend-soft-light"
+      />
+    </Suspense>
+  );
+}
 
 const TIER_COLOR_MAP: Record<string, string> = {
   select: 'var(--color-tier-select)',
@@ -30,17 +63,16 @@ function getTierColor(tierName: string, apiColor: string): string {
 interface SkinCardProps {
   skin: SkinOffer;
   startRevealed?: boolean;
-  index?: number;
   /** Night Market: the sale price and discount, shown next to the struck-through regular price. */
   discountedCost?: number;
   discountPercent?: number;
 }
 
-export default function SkinCard({ skin, startRevealed = false, index = 0, discountedCost, discountPercent }: SkinCardProps) {
+export default function SkinCard({ skin, startRevealed = false, discountedCost, discountPercent }: SkinCardProps) {
   const { localizedNames } = useLanguage();
   const metal = useMetalCards();
   const artBrightness = useBackgroundBrightness();
-  const showBackground = useSkinBackgrounds() && !!skin.background;
+  const background = useSkinBackgrounds() && skin.background;
   const name = localizedName(skin.uuid, skin.name, localizedNames);
   const tierColor = getTierColor(skin.content_tier_name, skin.content_tier_color);
 
@@ -68,20 +100,14 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
 
   return (
     <div
-      className="card-motion card-spotlight group relative overflow-hidden rounded-lg border border-border bg-bg-card"
+      className="card-motion shop-offer card-spotlight group relative overflow-hidden rounded-lg border border-border bg-bg-card"
       onPointerMove={trackPointer}
       style={{
-        ...staggerStyle(index),
+        animation: startRevealed ? 'none' : undefined,
         '--glow-color': tierColor,
       } as React.CSSProperties}
     >
-      {metal && (
-        <ReflectiveLayer
-          radius={8}
-          intensity={0.4}
-          className="pointer-events-none absolute inset-0 z-10 h-full w-full opacity-35 mix-blend-soft-light"
-        />
-      )}
+      {metal && <CardReflection />}
 
       {/* Tier accent line at top -- visible even before reveal as a rarity hint */}
       <div className="h-0.5" style={{ backgroundColor: tierColor }} />
@@ -151,13 +177,19 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
                 className="relative flex aspect-video items-center justify-center p-4"
                 style={{ cursor: canPreview ? 'pointer' : 'default' }}
               >
-                {showBackground && (
-                  <div
-                    aria-hidden="true"
-                    className="pointer-events-none absolute inset-0 bg-cover bg-center"
+                {background && (
+                  <img
+                    alt=""
+                    src={thumb(background)}
+                    loading="lazy"
+                    fetchPriority="low"
+                    decoding="async"
+                    onError={(e) => {
+                      if (e.currentTarget.getAttribute('src') !== background) e.currentTarget.src = background;
+                    }}
+                    className="pointer-events-none absolute inset-0 h-full w-full object-cover"
                     style={{
                       opacity: artBrightness / 100,
-                      backgroundImage: `url(${skin.background})`,
                       maskImage: 'linear-gradient(to bottom, #000 55%, transparent)',
                       WebkitMaskImage: 'linear-gradient(to bottom, #000 55%, transparent)',
                     }}
@@ -166,6 +198,8 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
                 {skin.display_icon ? (
                   <SkinImage
                     src={shownIcon}
+                    loading={discountedCost == null ? 'eager' : 'lazy'}
+                    fetchPriority={discountedCost == null ? 'high' : 'auto'}
                     alts={colorIndex > 0 ? undefined : skin.alt_icons}
                     alt={name}
                     className="relative h-full w-full object-contain drop-shadow-lg transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-translate-y-0.5 group-hover:scale-105"

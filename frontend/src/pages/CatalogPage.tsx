@@ -1,6 +1,7 @@
 import {useAuth} from '../hooks/useAuth'
 import {Link} from 'react-router-dom'
-import {Heart,useWishlist, type Item} from '../components/Wishlist'
+import {Heart} from '../components/Heart'
+import {useWishlist, type Item} from '../hooks/useWishlist'
 import { useEffect, useMemo, useState } from 'react';
 import * as api from '../api/client';
 import type { CatalogResponse } from '../types';

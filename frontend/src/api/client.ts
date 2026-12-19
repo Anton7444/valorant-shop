@@ -25,17 +25,18 @@ export function getStoredToken(): string | null {
 }
 
 export function storeToken(token: string): void {
+  initialShop = null;
   localStorage.setItem(TOKEN_KEY, token);
 }
 
 export function clearToken(): void {
+  initialShop = null;
   localStorage.removeItem(TOKEN_KEY);
 }
 
 export async function request<T>(path: string, options?: RequestInit): Promise<T> {
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-  };
+  const headers: Record<string, string> = {};
+  if (options?.body) headers['Content-Type'] = 'application/json';
 
   const token = getStoredToken();
   if (token) {
@@ -90,6 +91,7 @@ export interface AccountActionResponse {
 
 /** Link (or replace) the Riot login of the signed-in Google account from exported cookies. */
 export function linkRiot(cookies: string): Promise<AccountActionResponse> {
+  initialShop = null;
   return request('/api/account/riot', { method: 'POST', body: JSON.stringify({ cookies }) });
 }
 
@@ -134,9 +136,42 @@ export function checkSession(): Promise<SessionResponse> {
   return request('/api/auth/session');
 }
 
+// Start both requests before mounting React on the shop entry points. Only
+// ProtectedRoute can consume the daily result after the session is restored.
+let initialShop: {
+  token: string;
+  session: Promise<SessionResponse>;
+  daily: Promise<{ data: DailyStoreResponse; received: number }>;
+} | null = null;
+
+export function preloadShop(): void {
+  const token = getStoredToken();
+  if (!token) return;
+  const session = checkSession();
+  const daily = request<DailyStoreResponse>('/api/store/daily')
+    .then((data) => ({ data, received: Date.now() }));
+  initialShop = { token, session, daily };
+  // Either can reject before React attaches its handlers, or never be consumed.
+  void session.catch(() => {});
+  void daily.catch(() => {});
+}
+
+export function restoreSession(): Promise<SessionResponse> {
+  return initialShop?.token === getStoredToken() ? initialShop.session : checkSession();
+}
+
 // Store
 
-export function getDailyStore(): Promise<DailyStoreResponse> {
+export async function getDailyStore(): Promise<DailyStoreResponse> {
+  const first = initialShop;
+  initialShop = null;
+  if (first && first.token === getStoredToken()) {
+    const { data, received } = await first.daily;
+    const age = Math.floor((Date.now() - received) / 1000);
+    if (age === 0 || (age > 0 && age < Math.min(30, data.seconds_remaining))) {
+      return { ...data, seconds_remaining: data.seconds_remaining - age };
+    }
+  }
   return request('/api/store/daily');
 }
 

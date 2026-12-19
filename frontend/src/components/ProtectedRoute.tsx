@@ -1,12 +1,12 @@
+import { PageLoader } from './Skeletons';
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 
 export default function ProtectedRoute({ children }: { children: React.ReactNode }) {
-  const { state } = useAuth();
+  const { state, restoring } = useAuth();
 
-  if (state.status === 'idle') {
-    // Still checking session
-    return null;
+  if (restoring) {
+    return <PageLoader />;
   }
 
   if (!state.sessionValid) {
