@@ -21,9 +21,7 @@ class PlayerCache[T]:
         self.entries: OrderedDict[Player, tuple[float, float, T]] = OrderedDict()
         self.pending: dict[Player, asyncio.Task[T]] = {}
 
-    async def read(
-        self, session: SessionData, fetch: Callable[[str, str, str, str], Awaitable[T]]
-    ) -> tuple[T, int]:
+    def cached(self, session: SessionData) -> tuple[T, int] | None:
         key = (session.shard, session.puuid)
         cached = self.entries.get(key)
         if cached:
@@ -33,6 +31,14 @@ class PlayerCache[T]:
                 self.entries.move_to_end(key)
                 return value, int(now - created)
             del self.entries[key]
+        return None
+
+    async def read(
+        self, session: SessionData, fetch: Callable[[str, str, str, str], Awaitable[T]]
+    ) -> tuple[T, int]:
+        if cached := self.cached(session):
+            return cached
+        key = (session.shard, session.puuid)
 
         async def load() -> T:
             try:
@@ -102,6 +108,11 @@ async def shop(session: SessionData) -> dict:
             "Bundles": [{**b, _BUNDLE_TIMER: b[_BUNDLE_TIMER] - age} for b in bundles],
         }
     return result
+
+
+def daily_ready(session: SessionData) -> bool:
+    """If both are warm, the regular daily request is already fast and includes ownership."""
+    return _store.cached(session) is not None and _owned.cached(session) is not None
 
 
 async def owned(session: SessionData) -> frozenset[str]:

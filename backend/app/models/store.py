@@ -94,6 +94,7 @@ class Wallet(BaseModel):
 
 
 class DailyStoreResponse(BaseModel):
+    preview: bool = False
     offers: list[SkinOffer]
     seconds_remaining: int
 

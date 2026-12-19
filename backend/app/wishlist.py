@@ -1,18 +1,23 @@
-import asyncio, hashlib, json, logging, time
+import asyncio
+import hashlib
+import json
+import logging
+import time
 from contextlib import asynccontextmanager
 from typing import Literal
-from fastapi import HTTPException
-from app.routers.auth import _get_token_from_header
-from app.session_store import store
-from app import wishlist_render
 from uuid import UUID
-from app import wishlist_mail as mail
-from fastapi import Request
+
+from fastapi import HTTPException, Request
 from pydantic import BaseModel, Field
+
+from app import wishlist_mail as mail
+from app import wishlist_render
 from app.accounts import accounts
 from app.routers.account import _current
-from app.services import account_session, asset_cache as assets, storefront
-
+from app.routers.auth import _get_token_from_header
+from app.services import account_session, shop_preload, store_cache, storefront
+from app.services import asset_cache as assets
+from app.session_store import store
 
 log = logging.getLogger("wishlist")
 
@@ -37,9 +42,11 @@ def catalog():
 
 def read(sub):
     row = accounts._db.execute("SELECT ids,enabled FROM wishlist WHERE sub=?", (sub,)).fetchone()
-    return dict(
-        ids=json.loads(row[0]) if row else [], enabled=bool(row and row[1]), ready=mail.ready()
-    )
+    return {
+        "ids": json.loads(row[0]) if row else [],
+        "enabled": bool(row and row[1]),
+        "ready": mail.ready(),
+    }
 
 
 def matches(shops, ids, sent, now):
@@ -65,7 +72,8 @@ async def check(sub):
     if not pref["enabled"] or not pref["ids"]:
         return
     s = await account_session.session_for(sub)
-    raw = await storefront.fetch_storefront(s.access_token, s.entitlements_token, s.puuid, s.shard)
+    raw = await store_cache.shop(s)
+    shop_preload.remember(sub, s, raw)
     now = time.time()
     shops = [
         (await storefront.get_daily_store(raw), "VP"),
@@ -113,7 +121,7 @@ async def monitor():
                     if read(sub)["enabled"]:
                         await check(sub)
                         await asyncio.sleep(1)
-                except Exception as exc:
+                except Exception as exc:  # noqa: BLE001 - isolate players and omit private details
                     log.warning("Wishlist check failed: %s", type(exc).__name__)
         except Exception:
             log.exception("Wishlist cycle failed")
