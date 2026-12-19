@@ -4,6 +4,7 @@ import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import * as api from '../api/client';
 import { applyAccountSettings } from '../utils/accountSettings';
+import SavedSignIns from '../components/SavedSignIns';
 import GoogleSignIn from '../components/GoogleSignIn';
 
 type Stage = 'start' | 'paste';
@@ -48,6 +49,7 @@ export default function LoginPage() {
   function handleClosePromo() {
     if (!promoSession) return;
     api.storeToken(promoSession.token);
+    api.preloadDaily();
     dispatch({ type: 'LOGIN_SUCCESS', puuid: promoSession.puuid });
     navigate('/shop');
   }
@@ -126,6 +128,7 @@ export default function LoginPage() {
       if (res.status === 'success' && res.puuid && res.session_token) {
         sessionStorage.removeItem('login_stage');
         api.storeToken(res.session_token);
+        api.preloadDaily();
         dispatch({ type: 'LOGIN_SUCCESS', puuid: res.puuid });
         navigate('/shop');
       } else {
@@ -145,6 +148,7 @@ export default function LoginPage() {
       const res = await api.googleLogin(credential);
       if (res.status === 'success' && res.session_token && res.account) {
         api.storeToken(res.session_token);
+        if (res.account.riot.state === 'linked') api.preloadDaily();
         applyAccountSettings(res.account.settings);
         dispatch({ type: 'LOGIN_SUCCESS', puuid: res.account.riot.puuid, account: res.account });
         navigate(res.account.riot.state === 'linked' ? '/shop' : '/settings');
@@ -204,6 +208,13 @@ export default function LoginPage() {
           {stage === 'start' ? (
             <>
               <div className="space-y-3">
+                {!adding && state.error && (
+                  <button type="button" disabled={loading || googleBusy} onClick={() => window.location.reload()}
+                    className="w-full rounded border border-border p-3 text-sm text-text-secondary hover:text-accent-teal">
+                    {state.error}
+                  </button>
+                )}
+                {!adding && <SavedSignIns busy={loading || googleBusy} setBusy={setLoading} />}
                 <GoogleSignIn onCredential={(c) => void handleGoogleCredential(c)} busy={googleBusy} disabled={loading} />
                 <button
                   onClick={handleOpenLogin}
@@ -217,7 +228,7 @@ export default function LoginPage() {
               </div>
 
               <p className="mt-4 text-center text-xs leading-relaxed text-text-secondary/70">
-                                <a
+                <a
                   href={`${import.meta.env.BASE_URL}login-helper.zip`}
                   download
                   className="text-text-primary underline underline-offset-2 hover:text-accent-red"
@@ -296,8 +307,7 @@ export default function LoginPage() {
         <p className="mt-6 text-center text-xs leading-relaxed text-text-secondary/70">
           You'll log in on Riot's official page — this app never sees your password.
           <br />
-          With the Riot sign-in only a temporary access token is used. If you sign in with Google and link your
-          Riot login, its cookies are stored encrypted until you delete them in Settings.
+          Riot sign-in is temporary. Google saves your settings and does not extend a Riot sign-in.
         </p>
         <p className="mt-4 text-center text-[10px] leading-relaxed text-text-secondary/50">
           This application is not endorsed by Riot Games and does not reflect the

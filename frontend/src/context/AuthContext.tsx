@@ -83,11 +83,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         dispatch({ type: 'SESSION_RESTORED', puuid: res.puuid ?? null, account: res.account });
       } else if (res.valid && res.puuid) {
         dispatch({ type: 'SESSION_RESTORED', puuid: res.puuid });
-      } else {
+      } else if (!res.valid) {
+        removeAccount(token);
         api.clearToken();
       }
     }).catch(() => {
-      if (active && api.getStoredToken() === token) api.clearToken();
+      // A temporary network failure says nothing about the session. Leave
+      // the sign-in available for a retry on this device.
+      if (active && api.getStoredToken() === token) {
+        dispatch({ type: 'LOGIN_ERROR', error: 'Could not check your sign-in. Please retry.' });
+      }
     }).finally(() => { if (active) setRestoring(false); });
     return () => { active = false; };
   }, []);
