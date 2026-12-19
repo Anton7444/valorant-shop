@@ -12,7 +12,7 @@ import SkinVideoModal from './SkinVideoModal';
 import LimitedBadge from './LimitedBadge';
 import { isLimitedEdition } from '../utils/limited';
 import ColorDots from './ColorDots';
-import { trackPointer } from '../utils/spotlight';
+import { staggerStyle, trackPointer } from '../utils/spotlight';
 
 const ReflectiveLayer = lazy(() =>
   import('./reflective/ReflectiveLayer').catch(() => ({ default: () => <></> })),
@@ -63,12 +63,13 @@ function getTierColor(tierName: string, apiColor: string): string {
 interface SkinCardProps {
   skin: SkinOffer;
   startRevealed?: boolean;
+  index?: number;
   /** Night Market: the sale price and discount, shown next to the struck-through regular price. */
   discountedCost?: number;
   discountPercent?: number;
 }
 
-export default function SkinCard({ skin, startRevealed = false, discountedCost, discountPercent }: SkinCardProps) {
+export default function SkinCard({ skin, startRevealed = false, index = 0, discountedCost, discountPercent }: SkinCardProps) {
   const { localizedNames } = useLanguage();
   const metal = useMetalCards();
   const artBrightness = useBackgroundBrightness();
@@ -100,10 +101,10 @@ export default function SkinCard({ skin, startRevealed = false, discountedCost, 
 
   return (
     <div
-      className="card-motion shop-offer card-spotlight group relative overflow-hidden rounded-lg border border-border bg-bg-card"
+      className="card-motion card-spotlight group relative overflow-hidden rounded-lg border border-border bg-bg-card"
       onPointerMove={trackPointer}
       style={{
-        animation: startRevealed ? 'none' : undefined,
+        ...staggerStyle(index),
         '--glow-color': tierColor,
       } as React.CSSProperties}
     >

@@ -76,6 +76,21 @@ export default function ShopPage() {
       setSecondsRemaining(dailyRes.seconds_remaining);
       setLoading(false);
 
+      // A prepared rotation can paint before the fresh ownership check. Update
+      // the cards in place so a flip in progress is never started a second time.
+      if (dailyRes.preview) {
+        void api.refreshDailyStore().then((fresh) => {
+          if (!current()) return;
+          const changed = fresh.offers.length !== dailyRes.offers.length ||
+            fresh.offers.some((offer, i) => offer.uuid !== dailyRes.offers[i].uuid);
+          if (changed) {
+            setIsNewStore(!alreadySeen('store', fresh.offers));
+            setSecondsRemaining(fresh.seconds_remaining);
+          }
+          setOffers(fresh.offers);
+        }).catch(() => {});
+      }
+
       const nightRes = await night;
       if (!current() || !nightRes?.offers.length) return;
       setIsNewNight(!alreadySeen('night', nightRes.offers));
@@ -130,8 +145,8 @@ export default function ShopPage() {
             <section className="mb-12">
               <SectionHeading>Daily store</SectionHeading>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {offers.map((skin) => (
-                  <SkinCard key={skin.uuid} skin={skin} startRevealed={!isNewStore} />
+                {offers.map((skin, index) => (
+                  <SkinCard key={skin.uuid} skin={skin} startRevealed={!isNewStore} index={index} />
                 ))}
               </div>
             </section>
@@ -148,11 +163,12 @@ export default function ShopPage() {
                   />
                 </div>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  {nightOffers.map((skin) => (
+                  {nightOffers.map((skin, index) => (
                     <SkinCard
                       key={skin.uuid}
                       skin={skin}
                       startRevealed={!isNewNight}
+                      index={index}
                       discountedCost={skin.discounted_cost}
                       discountPercent={skin.discount_percent}
                     />
