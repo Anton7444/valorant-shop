@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import * as api from '../api/client';
@@ -27,47 +27,64 @@ export default function ShopPage() {
   const [isNewStore, setIsNewStore] = useState(true);
   const [isNewNight, setIsNewNight] = useState(true);
 
-  const fetchStoreData = useCallback(async () => {
+  const [revision, setRevision] = useState(0);
+
+  function refresh() {
     setLoading(true);
     setError(null);
+    setNightOffers([]);
+    setBundles([]);
+    setRevision((n) => n + 1);
+  }
 
-    try {
-      const [dailyRes, bundleRes, walletRes, nightRes] = await Promise.all([
-        api.getDailyStore(),
-        api.getBundles(),
-        api.getWallet(),
-        // The Night Market is optional: a failure here must never break the rest of the store.
-        api.getNightMarket().catch(() => null),
-      ]);
+  useEffect(() => {
+    const token = api.getStoredToken();
+    let active = true;
+    const current = () => active && token === api.getStoredToken();
 
-      // "Already flipped" is remembered on this device and, for Google accounts, on the server, so
-      // another device opens the same store already revealed.
-      const seen = state.account?.seen;
-      const storeKey = dailyRes.offers.map((offer) => offer.uuid).sort().join(',');
-      const seenKey = `${STORE_SEEN_KEY}:${puuid}`;
-      setIsNewStore(storeKey !== localStorage.getItem(seenKey) && storeKey !== seen?.store);
-      if (storeKey) localStorage.setItem(seenKey, storeKey);
-
-      const nightKey = (nightRes?.offers ?? []).map((offer) => offer.uuid).sort().join(',');
-      const nightSeenKey = `${NIGHT_SEEN_KEY}:${puuid}`;
-      setIsNewNight(nightKey !== localStorage.getItem(nightSeenKey) && nightKey !== seen?.night);
-      if (nightKey) localStorage.setItem(nightSeenKey, nightKey);
-
-      if (state.account) {
-        const patch = {
-          ...(storeKey && storeKey !== seen?.store ? { store: storeKey } : {}),
-          ...(nightKey && nightKey !== seen?.night ? { night: nightKey } : {}),
-        };
-        if (Object.keys(patch).length) api.putSeen(patch).catch(() => {});
+    // Keep reveal state per player and per rotation. A late response must never
+    // mark a store seen on a different account, or after leaving the page.
+    function alreadySeen(kind: 'store' | 'night', items: SkinOffer[]) {
+      const key = items.map((offer) => offer.uuid).sort().join(',');
+      const storageKey = `${kind === 'store' ? STORE_SEEN_KEY : NIGHT_SEEN_KEY}:${puuid}`;
+      const synced = state.account?.seen?.[kind] === key;
+      if (key && state.account && !synced) void api.putSeen({ [kind]: key }).catch(() => {});
+      try {
+        const seen = synced || localStorage.getItem(storageKey) === key;
+        if (key) localStorage.setItem(storageKey, key);
+        return seen;
+      } catch {
+        return synced;
       }
+    }
 
+    async function load() {
+      const daily = api.getDailyStore();
+      const night = api.getNightMarket().catch(() => null);
+      void api.getWallet().then((balance) => {
+        if (current()) setWallet(balance);
+      }).catch(() => {});
+      void api.getBundles().then((res) => {
+        if (current()) setBundles(res.bundles);
+      }).catch(() => {});
+
+      // Only daily offers are required for the first paint.
+      const dailyRes = await daily;
+      if (!current()) return;
+      setIsNewStore(!alreadySeen('store', dailyRes.offers));
       setOffers(dailyRes.offers);
       setSecondsRemaining(dailyRes.seconds_remaining);
-      setBundles(bundleRes.bundles);
-      setNightOffers(nightRes?.offers ?? []);
-      setNightSeconds(nightRes?.seconds_remaining ?? 0);
-      setWallet(walletRes);
-    } catch (err) {
+      setLoading(false);
+
+      const nightRes = await night;
+      if (!current() || !nightRes?.offers.length) return;
+      setIsNewNight(!alreadySeen('night', nightRes.offers));
+      setNightOffers(nightRes.offers);
+      setNightSeconds(nightRes.seconds_remaining);
+    }
+
+    void load().catch((err) => {
+      if (!current()) return;
       const message = err instanceof Error ? err.message : 'Failed to load store';
       if (message.includes('401') || message.includes('Not authenticated') || message.includes('Session expired')) {
         dispatch({ type: 'LOGOUT' });
@@ -75,14 +92,10 @@ export default function ShopPage() {
         return;
       }
       setError(message);
-    } finally {
       setLoading(false);
-    }
-  }, [dispatch, navigate, puuid, state.account]);
-
-  useEffect(() => {
-    fetchStoreData();
-  }, [fetchStoreData]);
+    });
+    return () => { active = false; };
+  }, [dispatch, navigate, puuid, state.account, revision]);
 
   return (
     <div className="min-h-dvh">
@@ -97,7 +110,7 @@ export default function ShopPage() {
           <div className="flex flex-col items-center gap-4 py-20">
             <p className="text-accent-red">{error}</p>
             <button
-              onClick={fetchStoreData}
+              onClick={refresh}
               className="rounded bg-accent-red px-4 py-2 text-sm font-semibold text-white transition-colors hover:brightness-110"
             >
               Retry
@@ -109,7 +122,7 @@ export default function ShopPage() {
             <div className="mb-8 flex justify-center">
               <CountdownTimer
                 secondsRemaining={secondsRemaining}
-                onExpire={fetchStoreData}
+                onExpire={refresh}
               />
             </div>
 
@@ -117,8 +130,8 @@ export default function ShopPage() {
             <section className="mb-12">
               <SectionHeading>Daily store</SectionHeading>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {offers.map((skin, index) => (
-                  <SkinCard key={skin.uuid} skin={skin} startRevealed={!isNewStore} index={index} />
+                {offers.map((skin) => (
+                  <SkinCard key={skin.uuid} skin={skin} startRevealed={!isNewStore} />
                 ))}
               </div>
             </section>
@@ -130,17 +143,16 @@ export default function ShopPage() {
                 <div className="mb-6 flex justify-center">
                   <CountdownTimer
                     secondsRemaining={nightSeconds}
-                    onExpire={fetchStoreData}
+                    onExpire={refresh}
                     label="Night market ends in"
                   />
                 </div>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                  {nightOffers.map((skin, index) => (
+                  {nightOffers.map((skin) => (
                     <SkinCard
                       key={skin.uuid}
                       skin={skin}
                       startRevealed={!isNewNight}
-                      index={index}
                       discountedCost={skin.discounted_cost}
                       discountPercent={skin.discount_percent}
                     />

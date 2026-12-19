@@ -34,13 +34,13 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
   const url = new URL(request.url);
   if (request.destination === 'image' && IMAGE_HOSTS.includes(url.hostname)) {
-    event.respondWith(handleImage(request));
+    event.respondWith(handleImage(request, event));
   } else if (request.destination === 'video') {
     event.respondWith(handleVideo(request));
   }
 });
 
-async function handleImage(request) {
+async function handleImage(request, event) {
   await ready;
   const cache = await caches.open(CACHE);
   const hit = await cache.match(request.url);
@@ -49,17 +49,24 @@ async function handleImage(request) {
   try {
     // A CORS request so the real size is known and the response is readable; no cookies are sent.
     const response = await fetch(request.url, { mode: 'cors', credentials: 'omit' });
+    // Let the browser decode the network stream without waiting for a full
+    // download and disk write. A full cache must not cause a second fetch.
     if (response.ok) {
-      const body = await response.clone().blob();
-      const headers = new Headers(response.headers);
-      headers.set('x-cached-at', String(Date.now()));
-      headers.set('x-size', String(body.size));
-      await cache.put(request.url, new Response(body, { status: 200, headers }));
+      const copy = response.clone();
+      event.waitUntil(saveImage(cache, request.url, copy).catch(() => {}));
     }
     return response;
   } catch {
     return fetch(request); // not readable cross-origin: just show it, do not keep it
   }
+}
+
+async function saveImage(cache, url, response) {
+  const body = await response.blob();
+  const headers = new Headers(response.headers);
+  headers.set('x-cached-at', String(Date.now()));
+  headers.set('x-size', String(body.size));
+  await cache.put(url, new Response(body, { status: 200, headers }));
 }
 
 async function handleVideo(request) {

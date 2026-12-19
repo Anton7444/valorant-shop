@@ -1,47 +1,49 @@
+import asyncio
 import json
 import logging
 import time
+from http.cookiejar import CookieJar
 from pathlib import Path
 
 import httpx
 
+from app.accounts import accounts
 from app.models.store import (
-    SkinChroma,
     AccessoryOffer,
     AccessoryStoreResponse,
+    Bundle,
     BundleDetailResponse,
     BundleItem,
     BundleResponse,
-    Bundle,
-    DailyStoreResponse,
-    NightMarketOffer,
-    NightMarketResponse,
     CatalogResponse,
     CatalogSkin,
+    DailyStoreResponse,
     InventoryResponse,
+    NightMarketOffer,
+    NightMarketResponse,
     OwnedSkin,
+    SkinChroma,
     SkinLevel,
     SkinOffer,
     Wallet,
 )
-from app.accounts import accounts
 from app.services import asset_cache
-from app.services.knife_prices import knife_price
 from app.services.asset_cache import (
     CLIENT_PLATFORM,
+    ITEM_TYPE_BUDDY,
+    ITEM_TYPE_PLAYER_CARD,
+    ITEM_TYPE_SKIN,
+    ITEM_TYPE_SKIN_VARIANT,
+    ITEM_TYPE_SPRAY,
+    ITEM_TYPE_TITLE,
     get_bundle_info_ensured,
     get_client_version,
     get_content_tier,
     get_item_ensured,
     get_skin_ensured,
     get_skin_video,
-    ITEM_TYPE_BUDDY,
-    ITEM_TYPE_PLAYER_CARD,
-    ITEM_TYPE_SKIN,
-    ITEM_TYPE_SPRAY,
-    ITEM_TYPE_TITLE,
-    ITEM_TYPE_SKIN_VARIANT,
 )
+from app.services.knife_prices import knife_price
 
 SKIN_ITEM_TYPES = {ITEM_TYPE_SKIN, ITEM_TYPE_SKIN_VARIANT}
 
@@ -50,6 +52,34 @@ logger = logging.getLogger(__name__)
 VP_CURRENCY_ID = "85ad13f7-3d1b-5128-9eb2-7cd8ee0b5741"
 RADIANITE_CURRENCY_ID = "e59aa87c-4cbf-517a-5983-6e81511be9b7"
 KINGDOM_CREDITS_CURRENCY_ID = "85ca954a-41f2-ce94-9b45-8ca3dd39a00d"
+
+
+class _NoCookies(CookieJar):
+    """Pool TCP/TLS connections across requests, never a player's cookies."""
+
+    def extract_cookies(self, response, request) -> None:
+        pass
+
+
+_client: httpx.AsyncClient | None = None
+
+
+def _store_client() -> httpx.AsyncClient:
+    global _client
+    if _client is None:
+        _client = httpx.AsyncClient(
+            timeout=30.0,
+            cookies=_NoCookies(),
+            limits=httpx.Limits(max_connections=100, max_keepalive_connections=20, keepalive_expiry=30),
+        )
+    return _client
+
+
+async def close_client() -> None:
+    global _client
+    if _client is not None:
+        await _client.aclose()
+        _client = None
 
 
 def _riot_headers(access_token: str, entitlements_token: str) -> dict[str, str]:
@@ -68,17 +98,16 @@ async def fetch_storefront(
     """Fetch raw storefront JSON from Riot's API."""
     url = f"https://pd.{shard}.a.pvp.net/store/v3/storefront/{puuid}"
     logger.info("Fetching storefront: %s (version=%s)", url, get_client_version())
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.post(
-            url, headers=_riot_headers(access_token, entitlements_token), json={},
+    resp = await _store_client().post(
+        url, headers=_riot_headers(access_token, entitlements_token), json={},
+    )
+    if not resp.is_success:
+        logger.error(
+            "Storefront request failed: %s %s — body: %s",
+            resp.status_code, resp.reason_phrase, resp.text[:500],
         )
-        if not resp.is_success:
-            logger.error(
-                "Storefront request failed: %s %s — body: %s",
-                resp.status_code, resp.reason_phrase, resp.text[:500],
-            )
-            resp.raise_for_status()
-        return resp.json()
+        resp.raise_for_status()
+    return resp.json()
 
 
 def _build_chromas(skin: dict | None) -> list[SkinChroma]:
@@ -363,15 +392,14 @@ async def fetch_owned_skin_level_ids(
 ) -> frozenset[str]:
     """Fetch the UUIDs of every skin level (or, with `item_type`, colour variant) the player owns (lowercased)."""
     url = f"https://pd.{shard}.a.pvp.net/store/v1/entitlements/{puuid}/{item_type}"
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.get(url, headers=_riot_headers(access_token, entitlements_token))
-        if not resp.is_success:
-            logger.error(
-                "Entitlements request failed: %s %s — body: %s",
-                resp.status_code, resp.reason_phrase, resp.text[:500],
-            )
-            resp.raise_for_status()
-        data = resp.json()
+    resp = await _store_client().get(url, headers=_riot_headers(access_token, entitlements_token))
+    if not resp.is_success:
+        logger.error(
+            "Entitlements request failed: %s %s — body: %s",
+            resp.status_code, resp.reason_phrase, resp.text[:500],
+        )
+        resp.raise_for_status()
+    data = resp.json()
     return frozenset(e.get("ItemID", "").lower() for e in data.get("Entitlements", []))
 
 
@@ -385,6 +413,7 @@ class PriceIndex:
 
 _PRICE_TTL = 6 * 3600
 _prices: dict[str, tuple[float, PriceIndex]] = {}
+_price_requests: dict[str, asyncio.Task[PriceIndex | None]] = {}
 
 
 async def fetch_price_index(access_token: str, entitlements_token: str, shard: str) -> PriceIndex | None:
@@ -392,13 +421,23 @@ async def fetch_price_index(access_token: str, entitlements_token: str, shard: s
     cached = _prices.get(shard)
     if cached and time.monotonic() - cached[0] < _PRICE_TTL:
         return cached[1]
+    # Share a cold fetch (including any failure) instead of queueing one retry per player.
+    pending = _price_requests.get(shard)
+    if pending is None:
+        pending = asyncio.create_task(_load_price_index(access_token, entitlements_token, shard))
+        _price_requests[shard] = pending
+        pending.add_done_callback(lambda _: _price_requests.pop(shard, None))
+    return await asyncio.shield(pending)
+
+
+async def _load_price_index(access_token: str, entitlements_token: str, shard: str) -> PriceIndex | None:
+    cached = _prices.get(shard)
     try:
-        async with httpx.AsyncClient(timeout=30.0) as client:
-            resp = await client.get(
-                f"https://pd.{shard}.a.pvp.net/store/v1/offers/", headers=_riot_headers(access_token, entitlements_token)
-            )
-            resp.raise_for_status()
-            offers = resp.json().get("Offers", [])
+        resp = await _store_client().get(
+            f"https://pd.{shard}.a.pvp.net/store/v1/offers/", headers=_riot_headers(access_token, entitlements_token)
+        )
+        resp.raise_for_status()
+        offers = resp.json().get("Offers", [])
     except (httpx.HTTPError, ValueError) as exc:
         logger.warning("Store price list unavailable: %s", exc)
         return cached[1] if cached else None
@@ -582,15 +621,14 @@ async def get_wallet(
 ) -> Wallet:
     """Fetch VP and Radianite balance."""
     url = f"https://pd.{shard}.a.pvp.net/store/v1/wallet/{puuid}"
-    async with httpx.AsyncClient(timeout=30.0) as client:
-        resp = await client.get(url, headers=_riot_headers(access_token, entitlements_token))
-        if not resp.is_success:
-            logger.error(
-                "Wallet request failed: %s %s — body: %s",
-                resp.status_code, resp.reason_phrase, resp.text[:500],
-            )
-            resp.raise_for_status()
-        data = resp.json()
+    resp = await _store_client().get(url, headers=_riot_headers(access_token, entitlements_token))
+    if not resp.is_success:
+        logger.error(
+            "Wallet request failed: %s %s — body: %s",
+            resp.status_code, resp.reason_phrase, resp.text[:500],
+        )
+        resp.raise_for_status()
+    data = resp.json()
 
     balances = data.get("Balances", {})
     return Wallet(
