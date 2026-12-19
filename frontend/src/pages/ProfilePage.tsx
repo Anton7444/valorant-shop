@@ -262,7 +262,7 @@ function Scoreboard({ match }: { match: MatchSummary }) {
 
 /* Rank change of a ranked match: the rank badge in a ring that fills to the rating after the match,
    a green up / red down arrow on top and the points gained or lost. */
-function RankChange({ rr, rank, after }: { rr: number; rank?: string | null; after?: number | null }) {
+function RankChange({ rr, rank, after, compact = false }: { rr: number; rank?: string | null; after?: number | null; compact?: boolean }) {
   const icons = useRankIcons();
   const icon = rank ? icons[rank.toLowerCase()] : undefined;
   const color = rr > 0 ? '#34d399' : rr < 0 ? '#fb7185' : '#cbd5e1';
@@ -271,7 +271,7 @@ function RankChange({ rr, rank, after }: { rr: number; rank?: string | null; aft
   const filled = after != null ? Math.min(1, Math.max(0, after / 100)) : 1;
   return (
     <div className="flex shrink-0 items-center gap-1.5" title={rank ? `${rank}${after != null ? ` · ${after} RR` : ''}` : undefined}>
-      <div className="relative h-12 w-12">
+      <div className={`relative ${compact ? 'h-9 w-9' : 'h-12 w-12'}`}>
         <svg viewBox="0 0 48 48" className="h-full w-full -rotate-90" aria-hidden="true">
           <circle cx="24" cy="24" r={radius} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="3" />
           <circle
@@ -279,13 +279,13 @@ function RankChange({ rr, rank, after }: { rr: number; rank?: string | null; aft
             strokeDasharray={`${circumference * filled} ${circumference}`}
           />
         </svg>
-        {icon && <img src={icon} alt={rank ?? ''} className="absolute inset-[9px] h-[30px] w-[30px] object-contain" />}
+        {icon && <img src={icon} alt={rank ?? ''} className={`absolute object-contain ${compact ? 'inset-[7px] h-[22px] w-[22px]' : 'inset-[9px] h-[30px] w-[30px]'}`} />}
         <svg viewBox="0 0 12 12" className="absolute -top-1 left-1/2 h-3.5 w-3.5 -translate-x-1/2 rounded-full bg-slate-950 p-px" fill="none" stroke={color} strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d={rr >= 0 ? 'M2.5 7.5L6 4l3.5 3.5' : 'M2.5 4.5L6 8l3.5-3.5'} />
         </svg>
       </div>
       <div className="leading-none">
-        <div className="text-xl font-bold tabular-nums" style={{ color }}>{rr > 0 ? '+' : ''}{rr}</div>
+        <div className={`${compact ? 'text-base' : 'text-xl'} font-bold tabular-nums`} style={{ color }}>{rr > 0 ? '+' : ''}{rr}</div>
         <div className="mt-0.5 text-[10px] font-semibold uppercase tracking-wider text-slate-300">RR</div>
       </div>
     </div>
@@ -355,7 +355,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
               {result}
             </span>
             {!noRounds && match.rounds_won !== null && match.rounds_lost !== null && (
-              <span className="text-sm font-semibold text-text-primary">
+              <span className="whitespace-nowrap text-sm font-semibold text-text-primary">
                 {match.rounds_won} : {match.rounds_lost}
               </span>
             )}
@@ -367,7 +367,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
         </div>
         {/* Date and rank change share one fixed-width block: a match without a rank change has its date
             moved over to the right, next to the stats, instead of leaving a gap */}
-        <div className="flex shrink-0 items-center justify-end gap-2 md:w-[13.5rem]">
+        <div className="hidden shrink-0 items-center justify-end gap-2 sm:flex md:w-[13.5rem]">
           <div className="hidden w-28 shrink-0 text-right text-xs text-slate-200 sm:block">
             <div>{new Date(match.started_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
             <div>{minutes} min</div>
@@ -392,6 +392,12 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
             {match.kills} / {match.deaths} / {match.assists}
           </div>
           <div className="text-[11px] text-slate-200">K/D {kd}</div>
+          {/* Phones have no room for the rank change in its own column, so it sits under the stats */}
+          {rr != null && (
+            <div className="mt-1 flex justify-end sm:hidden">
+              <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} compact />
+            </div>
+          )}
         </div>
         <svg
           className={`h-4 w-4 shrink-0 text-text-secondary transition-transform ${open ? 'rotate-180' : ''}`}
