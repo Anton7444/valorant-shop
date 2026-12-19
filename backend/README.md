@@ -54,20 +54,11 @@ values decrease on cache hits. Ownership markers can lag purchases by 30 seconds
 shop wallet by 10 seconds. Inventory and profile requests still fetch fresh balances or
 ownership. Each cache holds at most 256 players in memory.
 
-For linked Google accounts, an authorized daily read or an existing opt-in wishlist
-check also prepares the current daily offers in server memory. The browser can request
-`GET /api/store/daily?preview=true`. After session validation, a response with
-`preview: true` can paint the offers before ownership is known. The client then
-requests the normal daily endpoint to update the cards in place. Offers expire at
-rotation and are scoped to the linked account, player and shard. This adds no
-background sign-ins or extra polling and does not extend Riot authorization.
-
 For live measurements, check the `Server-Timing` response header in the browser's
 Network panel. The `app` duration is in milliseconds and includes time spent waiting
 for Riot. It excludes network time between your browser and the backend.
 
-Run `python checks/check_store_cache.py` and `python checks/check_shop_preload.py`
-from `backend/` to check these paths offline.
+Run `python checks/check_store_cache.py` from `backend/` to check these paths offline.
 
 ### Health
 
