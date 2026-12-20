@@ -5,8 +5,9 @@ const REQUIRED_CLICKS = 7;
 const CLICK_RESET_MS = 2500;
 
 // Measured from the trimmed track (starts right on the pickup into "哦耶耶 桃花"):
-// ~130 BPM (0.4615s per beat) with the first kick drum landing at 0.10s.
+// ~130 BPM (0.461538s per beat) with the first kick drum landing at 0.10s.
 const BEAT_PERIOD_SEC = 60 / 130;
+const BEAT_PERIOD_MS = BEAT_PERIOD_SEC * 1000;
 const BEAT_OFFSET_SEC = 0.1;
 
 interface EasterEggState {
@@ -19,11 +20,38 @@ let state: EasterEggState = { active: false, muted: false };
 let clickCount = 0;
 let clickTimer: number | null = null;
 let audio: HTMLAudioElement | null = null;
-let rafId: number | null = null;
-let fallbackStartMs = 0;
+let syncTimer: number | null = null;
 
 function emit() {
   listeners.forEach((fn) => fn());
+}
+
+function getBeatPhaseMs(): number {
+  if (!audio || audio.paused || audio.currentTime <= 0) return 0;
+  const raw = (audio.currentTime - BEAT_OFFSET_SEC) / BEAT_PERIOD_SEC;
+  const phase = raw - Math.floor(raw); // 0..1, 0 = downbeat kick
+  return phase * BEAT_PERIOD_MS;
+}
+
+// Re-align the GPU-composited CSS @keyframes animation to audio.currentTime
+// without mutating :root CSS variables on every frame.
+function syncEggAnimations(force = false) {
+  if (!state.active || document.hidden || typeof document.getAnimations !== 'function') return;
+  const targetMs = getBeatPhaseMs();
+  for (const anim of document.getAnimations()) {
+    if (anim instanceof CSSAnimation && anim.animationName === 'egg-bounce') {
+      const cur = typeof anim.currentTime === 'number' ? ((anim.currentTime % BEAT_PERIOD_MS) + BEAT_PERIOD_MS) % BEAT_PERIOD_MS : 0;
+      const delta = Math.abs(cur - targetMs);
+      const wrapDelta = Math.min(delta, BEAT_PERIOD_MS - delta);
+      if (force || wrapDelta > 30) {
+        anim.currentTime = targetMs;
+      }
+    }
+  }
+}
+
+function onVisibilityChange() {
+  if (!document.hidden && state.active) syncEggAnimations(true);
 }
 
 function getAudio(): HTMLAudioElement {
@@ -32,60 +60,28 @@ function getAudio(): HTMLAudioElement {
     audio.loop = true;
     audio.preload = 'auto';
     audio.volume = 0.55;
+    audio.addEventListener('playing', () => syncEggAnimations(true));
+    audio.addEventListener('seeked', () => syncEggAnimations(true));
   }
   return audio;
 }
 
-function clearBeatVars() {
-  const root = document.documentElement;
-  root.classList.remove('valshop-egg-active');
-  root.style.removeProperty('--egg-sx');
-  root.style.removeProperty('--egg-sy');
-  root.style.removeProperty('--egg-ty');
-  root.style.removeProperty('--egg-beat');
-}
-
-function tickBeat() {
-  if (!state.active) {
-    rafId = null;
-    return;
-  }
-
-  const timeSec =
-    audio && !audio.paused && audio.currentTime > 0
-      ? audio.currentTime
-      : (performance.now() - fallbackStartMs) / 1000;
-
-  const raw = (timeSec - BEAT_OFFSET_SEC) / BEAT_PERIOD_SEC;
-  const phase = raw - Math.floor(raw); // 0..1, 0 = downbeat kick
-  // Squash flat & wide on the kick, snap tall & hop up between beats.
-  const height = Math.pow(Math.max(0, Math.sin(Math.PI * phase)), 0.72);
-  const scaleY = 0.58 + 0.48 * height;
-  const scaleX = 1.1 - 0.14 * height;
-  const translateY = -10 * height;
-
-  const root = document.documentElement;
-  root.style.setProperty('--egg-sx', scaleX.toFixed(4));
-  root.style.setProperty('--egg-sy', scaleY.toFixed(4));
-  root.style.setProperty('--egg-ty', `${translateY.toFixed(2)}px`);
-  root.style.setProperty('--egg-beat', height.toFixed(3));
-
-  rafId = requestAnimationFrame(tickBeat);
-}
-
 function startBeatSync() {
-  if (rafId !== null) cancelAnimationFrame(rafId);
-  fallbackStartMs = performance.now();
   document.documentElement.classList.add('valshop-egg-active');
-  rafId = requestAnimationFrame(tickBeat);
+  document.addEventListener('visibilitychange', onVisibilityChange);
+  if (syncTimer !== null) window.clearInterval(syncTimer);
+  // Low-frequency drift check (and keeps newly mounted cards after navigation in phase).
+  syncTimer = window.setInterval(() => syncEggAnimations(false), 1500);
+  requestAnimationFrame(() => syncEggAnimations(true));
 }
 
 function stopBeatSync() {
-  if (rafId !== null) {
-    cancelAnimationFrame(rafId);
-    rafId = null;
+  document.documentElement.classList.remove('valshop-egg-active');
+  document.removeEventListener('visibilitychange', onVisibilityChange);
+  if (syncTimer !== null) {
+    window.clearInterval(syncTimer);
+    syncTimer = null;
   }
-  clearBeatVars();
 }
 
 export function setEasterEggActive(on: boolean): void {
