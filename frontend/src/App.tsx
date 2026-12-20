@@ -7,6 +7,7 @@ import ProtectedRoute from './components/ProtectedRoute';
 import LoginPage from './pages/LoginPage';
 import ShopPage from './pages/ShopPage';
 import { LanguageProvider } from './context/LanguageContext';
+import EasterEggHost from './components/EasterEggHost';
 
 const InventoryPage = lazy(() => import('./pages/InventoryPage'));
 const CatalogPage = lazy(() => import('./pages/CatalogPage'));
@@ -77,6 +78,7 @@ export default function App() {
               </Routes>
             </Suspense>
           </ErrorBoundary>
+          <EasterEggHost />
         </BrowserRouter>
       </LanguageProvider>
     </AuthProvider>

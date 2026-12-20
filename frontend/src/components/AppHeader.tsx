@@ -10,6 +10,7 @@ import ScrollFade from './ScrollFade';
 import NavMore from './NavMore';
 import AccountSwitcher from './AccountSwitcher';
 import { useRovingArrows } from '../hooks/useRovingArrows';
+import { handleValshopClick } from '../utils/easterEgg';
 
 const NAV_ITEMS = [
   { to: '/shop', label: 'Store' },
@@ -92,7 +93,13 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
           narrow headers drop the wallet and put the tabs on their own scrollable row. */}
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 @max-[460px]/header:gap-x-3">
         <h1 className="font-display text-lg tracking-wider text-text-primary @max-[460px]/header:text-base">
-          VAL<span className="text-accent-red">SHOP</span>
+          <button
+            type="button"
+            onClick={handleValshopClick}
+            className="no-press cursor-pointer select-none border-0 bg-transparent p-0 font-display tracking-wider text-inherit"
+          >
+            VAL<span className="text-accent-red">SHOP</span>
+          </button>
         </h1>
         <ScrollFade className="min-w-0 flex-1 [scrollbar-width:none] @max-[980px]/header:order-last @max-[980px]/header:basis-full [&::-webkit-scrollbar]:hidden">
           <nav ref={navRef} aria-label="Main" className="relative flex w-max items-center gap-1">
