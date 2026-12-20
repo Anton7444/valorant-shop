@@ -1,8 +1,8 @@
 import { useSyncExternalStore } from 'react';
+import BGM_URL from '../assets/valshop-egg.mp3';
 
 const REQUIRED_CLICKS = 7;
 const CLICK_RESET_MS = 2500;
-const BGM_URL = `${import.meta.env.BASE_URL}media/valshop-egg.mp3`;
 
 // Measured from the trimmed track (starts right on the pickup into "哦耶耶 桃花"):
 // ~130 BPM (0.4615s per beat) with the first kick drum landing at 0.10s.
@@ -30,7 +30,7 @@ function getAudio(): HTMLAudioElement {
   if (!audio) {
     audio = new Audio(BGM_URL);
     audio.loop = true;
-    audio.preload = 'none';
+    audio.preload = 'auto';
     audio.volume = 0.55;
   }
   return audio;
@@ -95,16 +95,16 @@ export function setEasterEggActive(on: boolean): void {
   if (on) {
     const el = getAudio();
     el.muted = state.muted;
-    el.currentTime = 0;
+    if (el.readyState > 0) el.currentTime = 0;
     // Trigger playback synchronously inside the click gesture for autoplay policies.
-    void el.play().catch(() => {
-      // If playback is blocked, the beat fallback clock keeps the animation running.
+    void el.play().catch((err) => {
+      console.warn('Easter egg audio playback failed:', err);
     });
     startBeatSync();
   } else {
     if (audio) {
       audio.pause();
-      audio.currentTime = 0;
+      if (audio.readyState > 0) audio.currentTime = 0;
     }
     stopBeatSync();
   }
@@ -115,7 +115,14 @@ export function setEasterEggActive(on: boolean): void {
 export function toggleEasterEggMuted(): void {
   const muted = !state.muted;
   state = { ...state, muted };
-  if (audio) audio.muted = muted;
+  if (audio) {
+    audio.muted = muted;
+    if (!muted && state.active && audio.paused) {
+      void audio.play().catch((err) => {
+        console.warn('Easter egg audio playback failed:', err);
+      });
+    }
+  }
   emit();
 }
 
