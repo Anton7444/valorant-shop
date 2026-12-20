@@ -144,7 +144,7 @@ export default function ShopPage() {
             {/* Daily Store */}
             <section className="mb-12">
               <SectionHeading>Daily store</SectionHeading>
-              <div className="egg-daily-grid grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                 {offers.map((skin, index) => (
                   <SkinCard key={skin.uuid} skin={skin} startRevealed={!isNewStore} index={index} />
                 ))}

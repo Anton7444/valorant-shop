@@ -368,7 +368,11 @@ button:not(:disabled):not(.no-press):active {
   }
 }
 
-.valshop-egg-active .egg-daily-grid > .card-motion {
+.valshop-egg-active main :is(
+  .card-motion,
+  .rounded-lg.border.bg-bg-card,
+  .rounded-md.border.bg-bg-secondary\/90
+):not(.animate-pulse):not([role="status"]):not(:is(.card-motion, .rounded-lg.border.bg-bg-card, .rounded-md.border.bg-bg-secondary\/90) *) {
   transform-origin: 50% 100%;
   transform: translate3d(0, var(--egg-ty, 0px), 0) scale(var(--egg-sx, 1), var(--egg-sy, 1)) !important;
   transition: none !important;
