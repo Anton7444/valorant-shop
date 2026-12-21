@@ -8,6 +8,7 @@ import SavedSignIns from '../components/SavedSignIns';
 import GoogleSignIn from '../components/GoogleSignIn';
 import StorageSection from '../components/StorageSection';
 import PriceEditor from '../components/PriceEditor';
+import DontClick from '../components/DontClick';
 import { applyAccountSettings } from '../utils/accountSettings';
 import { setMetalCards, useMetalCards } from '../utils/metalCards';
 import { setSkinBackgrounds, useSkinBackgrounds } from '../utils/skinBackgrounds';
@@ -425,6 +426,9 @@ export default function SettingsPage() {
             <PriceEditor />
           </Section>
         )}
+        <Section title="Don't click">
+          <DontClick owner={!!account?.admin} />
+        </Section>
         <Section title="Storage">
           <StorageSection />
         </Section>

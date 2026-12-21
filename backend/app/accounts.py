@@ -132,6 +132,9 @@ class AccountStore:
             CREATE TABLE IF NOT EXISTS site_flags (
               name TEXT PRIMARY KEY, on_ INTEGER NOT NULL DEFAULT 0, updated REAL NOT NULL
             );
+            CREATE TABLE IF NOT EXISTS site_lists (
+              name TEXT PRIMARY KEY, value TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS match_index (puuid TEXT PRIMARY KEY, done REAL NOT NULL);
             CREATE TABLE IF NOT EXISTS matches (
               puuid TEXT NOT NULL, match_id TEXT NOT NULL, started REAL NOT NULL, stored REAL NOT NULL,
@@ -206,6 +209,19 @@ class AccountStore:
             self._db.commit()
 
     # -- site-wide flags (switched by the owner, seen by everyone) ----------------------------
+
+    def redirect_domains(self) -> list[str]:
+        with self._lock:
+            row = self._db.execute("SELECT value FROM site_lists WHERE name='redirect_domains'").fetchone()
+        return json.loads(row["value"]) if row else []
+
+    def set_redirect_domains(self, domains: list[str]) -> None:
+        with self._lock:
+            self._db.execute(
+                "INSERT INTO site_lists (name, value) VALUES ('redirect_domains', ?) "
+                "ON CONFLICT(name) DO UPDATE SET value=excluded.value", (json.dumps(domains),)
+            )
+            self._db.commit()
 
     def flag(self, name: str) -> bool:
         with self._lock:

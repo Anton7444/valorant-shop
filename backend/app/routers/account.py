@@ -1,4 +1,6 @@
 import logging
+import random
+import re
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -43,6 +45,42 @@ class PriceBody(BaseModel):
 class SeenBody(BaseModel):
     store: str | None = Field(default=None, max_length=2000)
     night: str | None = Field(default=None, max_length=2000)
+
+
+class RedirectDomainsBody(BaseModel):
+    domains: list[str] = Field(max_length=500)
+
+
+def _redirect_owner(request: Request) -> None:
+    _admin(request)
+
+
+@router.get("/redirect-domain")
+async def random_redirect_domain() -> dict:
+    domains = accounts.redirect_domains()
+    return {"domain": random.choice(domains) if domains else None}
+
+
+@router.get("/account/admin/redirect-domains")
+async def get_redirect_domains(request: Request) -> dict:
+    _redirect_owner(request)
+    return {"domains": accounts.redirect_domains()}
+
+
+@router.put("/account/admin/redirect-domains")
+async def put_redirect_domains(body: RedirectDomainsBody, request: Request) -> dict:
+    _redirect_owner(request)
+    domains = []
+    for value in body.domains:
+        domain = value.strip().lower()
+        if (len(domain) > 253 or not re.fullmatch(
+            r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?", domain
+        )):
+            raise HTTPException(status_code=422, detail=f"Invalid domain: {value[:253]}")
+        if domain not in domains:
+            domains.append(domain)
+    accounts.set_redirect_domains(domains)
+    return {"domains": domains}
 
 
 def summary(sub: str) -> dict:
