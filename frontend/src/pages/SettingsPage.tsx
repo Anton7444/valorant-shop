@@ -100,6 +100,28 @@ function CommitRow({ label, commit, date, subject }: { label: string; commit: st
   );
 }
 
+// The site's first commit. A fixed date, so deploys and server restarts never reset the counter.
+const SITE_LAUNCHED_AT = Date.parse('2026-09-18T17:30:20+10:00');
+
+function SiteUptime() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
+  const seconds = Math.max(0, Math.floor((now - SITE_LAUNCHED_AT) / 1000));
+  const part = (value: number, unit: string) => `${value} ${unit}${value === 1 ? '' : 's'}`;
+  return (
+    <p className="mt-3 text-xs text-text-secondary/70">
+      This website has been running for{' '}
+      <span className="tabular-nums text-text-primary">
+        {part(Math.floor(seconds / 86400), 'day')}, {part(Math.floor(seconds / 3600) % 24, 'hour')},{' '}
+        {part(Math.floor(seconds / 60) % 60, 'minute')}, {part(seconds % 60, 'second')}
+      </span>
+    </p>
+  );
+}
+
 function AboutSection({ admin }: { admin: boolean }) {
   const frontendCommit = __APP_COMMIT__ || null;
   const [backend, setBackend] = useState<{ commit: string | null; date: string | null; subject: string | null } | null | 'error'>(null);
@@ -153,6 +175,7 @@ function AboutSection({ admin }: { admin: boolean }) {
             : 'The website and the server are on different commits (one of them has not finished updating yet).'}
         </p>
       )}
+      <SiteUptime />
       <p className="mt-3 text-xs text-text-secondary/70">
         Source code: <a href={REPO_URL} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-accent-red hover:underline">github.com/Anton7444/valorant-shop</a>
       </p>
