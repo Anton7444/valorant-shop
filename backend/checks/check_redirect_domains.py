@@ -29,7 +29,11 @@ async def check():
         assert response.json() == {"domains": ["example.com", "test.org"]}
         assert (await client.get(path, headers=owner)).json() == response.json()
         assert (await client.get("/api/redirect-domain")).json()["domain"] in response.json()["domains"]
-        for bad in ["https://example.com", "example.com/path", "example.com@evil.com", "localhost"]:
+        links = ["https://RB.gy/e28M8", "rb.gy/abc?x=1", "http://example.com:8080/a"]
+        saved = await client.put(path, headers=owner, json={"domains": links})
+        assert saved.json() == {"domains": ["https://rb.gy/e28M8", "https://rb.gy/abc?x=1", "http://example.com:8080/a"]}
+        response = await client.put(path, headers=owner, json={"domains": ["example.com", "test.org"]})
+        for bad in ["javascript:alert(1)", "ftp://example.com", "https://a.com@evil.com/", "example.com@evil.com", "https://", "localhost", "https://exa mple.com", "https://evil.com\\@a.com", "example.com:99999"]:
             assert (await client.put(path, headers=owner, json={"domains": [bad]})).status_code == 422
         assert (await client.get(path, headers=owner)).json() == response.json()
         assert (await client.put(path, headers=owner, json={"domains": []})).json() == {"domains": []}

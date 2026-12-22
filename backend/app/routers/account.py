@@ -1,6 +1,7 @@
 import logging
 import random
 import re
+from urllib.parse import urlsplit, urlunsplit
 
 import httpx
 from fastapi import APIRouter, HTTPException, Request
@@ -55,6 +56,30 @@ def _redirect_owner(request: Request) -> None:
     _admin(request)
 
 
+_HOSTNAME = re.compile(r"(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
+
+
+def _redirect_target(value: str) -> str | None:
+    """A domain ("example.com") or a web link ("https://rb.gy/e28m8"), tidied up; None if it is neither."""
+    value = value.strip()
+    if not value or len(value) > 2000 or "\\" in value or any(c.isspace() or not c.isprintable() for c in value):
+        return None
+    has_scheme = "://" in value
+    try:
+        url = urlsplit(value if has_scheme else f"https://{value}")
+        port = url.port
+    except ValueError:
+        return None
+    host = url.hostname or ""
+    # A user name ("a.com@b.com") hides where the link really goes, so it is refused.
+    if url.scheme not in ("http", "https") or "@" in url.netloc or len(host) > 253 or not _HOSTNAME.fullmatch(host):
+        return None
+    if not has_scheme and port is None and not (url.path or url.query or url.fragment):
+        return host
+    netloc = host if port is None else f"{host}:{port}"
+    return urlunsplit((url.scheme, netloc, url.path, url.query, url.fragment))
+
+
 @router.get("/redirect-domain")
 async def random_redirect_domain() -> dict:
     domains = accounts.redirect_domains()
@@ -72,11 +97,9 @@ async def put_redirect_domains(body: RedirectDomainsBody, request: Request) -> d
     _redirect_owner(request)
     domains = []
     for value in body.domains:
-        domain = value.strip().lower()
-        if (len(domain) > 253 or not re.fullmatch(
-            r"(?=.{1,253}$)(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?", domain
-        )):
-            raise HTTPException(status_code=422, detail=f"Invalid domain: {value[:253]}")
+        domain = _redirect_target(value)
+        if domain is None:
+            raise HTTPException(status_code=422, detail=f"Invalid domain or link: {value[:253]}")
         if domain not in domains:
             domains.append(domain)
     accounts.set_redirect_domains(domains)
