@@ -21,7 +21,7 @@ export default function DontClick({ owner }: { owner: boolean }) {
     setMessage('');
     try {
       const result = await request<{ domain: string | null }>('/api/redirect-domain');
-      if (result.domain) window.location.assign(`https://${result.domain}`);
+      if (result.domain) window.location.assign(/^https?:\/\//.test(result.domain) ? result.domain : `https://${result.domain}`);
       else setMessage('The domain list is empty.');
     } catch {
       setMessage('Could not select a domain.');
@@ -51,9 +51,9 @@ export default function DontClick({ owner }: { owner: boolean }) {
     <div className="space-y-4">
       <button type="button" className={button} disabled={busy} onClick={go}>Don't click this button</button>
       {owner && loaded && <div className="space-y-2">
-        <label htmlFor="redirect-domains" className="block text-sm text-text-primary">Redirect domains (one domain per line)</label>
+        <label htmlFor="redirect-domains" className="block text-sm text-text-primary">Redirect domains or links (one per line)</label>
         <textarea id="redirect-domains" value={domains} onChange={(event) => setDomains(event.target.value)} rows={5}
-          className="w-full rounded-sm border border-border bg-bg-secondary p-2 text-sm text-text-primary" placeholder="example.com" />
+          className="w-full rounded-sm border border-border bg-bg-secondary p-2 text-sm text-text-primary" placeholder={'example.com\nhttps://rb.gy/abc123'} />
         <button type="button" className={button} disabled={busy} onClick={save}>Save domains</button>
       </div>}
       {message && <p role="status" className="text-sm text-text-secondary">{message}</p>}
