@@ -24,7 +24,7 @@ from dataclasses import dataclass
 
 import httpx
 
-from app.models.profile import IdentityResponse, ProfileResponse
+from app.models.profile import IdentityResponse, MatchesResponse, MatchSummary, ProfileResponse
 from app.models.store import (
     AccessoryOffer,
     AccessoryStoreResponse,
@@ -222,6 +222,15 @@ async def _refresh_third_token(client: httpx.AsyncClient, cookies: dict[str, str
     return cookies.get("access_token", "")
 
 
+def _split_role_name(raw: str) -> tuple[str, str]:
+    """Split 'Name#1234' into ('Name', '1234'), or ('Name', '') if no tag."""
+    text = (raw or "").strip()
+    if "#" in text:
+        name, tag = text.split("#", 1)
+        return name.strip(), tag.strip()
+    return text, ""
+
+
 def _pick_role_name(obj: object) -> str:
     """Search a Tencent Valorant role dict for the in-game role name (not social nickname)."""
     if not isinstance(obj, dict):
@@ -233,27 +242,44 @@ def _pick_role_name(obj: object) -> str:
     return ""
 
 
-async def _fetch_bind_nickname(client: httpx.AsyncClient) -> str:
-    """Fetch the bound Valorant CN in-game role name (avoiding WeChat/QQ social nickname)."""
-    for path in ("/go/account/get_main_role_raw", "/go/mine/card/val_card"):
-        try:
-            result = await _api_post(client, path)
-            if result.get("result") != 0:
-                continue
+async def _fetch_main_role(client: httpx.AsyncClient) -> dict:
+    """Fetch primary bound Valorant CN role from /go/account/get_main_role_raw.
+
+    The API returns `data.list[0]` containing `role_name`, `role_level`,
+    `tier_text`, `game_role_id`, `scene`, and optionally `avatar_url`.
+    """
+    try:
+        result = await _api_post(
+            client, "/go/account/get_main_role_raw", {"_t": int(time.time())}
+        )
+        if result.get("result") == 0:
             data = result.get("data") or {}
+            roles = data.get("list") or []
+            if isinstance(roles, list) and roles and isinstance(roles[0], dict):
+                return roles[0]
             for candidate in (
                 data.get("role_info"),
                 data.get("role"),
                 data.get("main_role"),
-                data.get("user_info"),
                 data,
             ):
-                name = _pick_role_name(candidate)
-                if name:
-                    return name
-        except (httpx.HTTPError, ValueError):
-            logger.warning("CN %s failed", path, exc_info=True)
-    return ""
+                if isinstance(candidate, dict) and _pick_role_name(candidate):
+                    return candidate
+        else:
+            logger.warning(
+                "CN get_main_role_raw returned result=%s msg=%s",
+                result.get("result"),
+                result.get("msg") or result.get("err_msg"),
+            )
+    except (httpx.HTTPError, ValueError):
+        logger.warning("CN get_main_role_raw failed", exc_info=True)
+    return {}
+
+
+async def _fetch_bind_nickname(client: httpx.AsyncClient) -> str:
+    """Fetch the bound Valorant CN in-game role name."""
+    role = await _fetch_main_role(client)
+    return _pick_role_name(role)
 
 
 async def authenticate_cn_cookies(cookie_input: str | dict[str, str]) -> CNAuthResult:
@@ -611,45 +637,155 @@ async def sections_to_night_market(
 
 
 async def get_cn_identity(cookies: dict[str, str], cached_nickname: str | None = None) -> IdentityResponse:
-    """Return CN player identity (nickname + CN tag) without calling Riot."""
-    name = (cached_nickname or "").strip()
-    if not name and cookies:
+    """Return CN player identity (real Valorant in-game role name + tag)."""
+    raw_name = (cached_nickname or "").strip()
+    card_icon: str | None = None
+    if cookies:
         async with _build_client(cookies) as client:
-            name = await _fetch_bind_nickname(client)
-    if not name:
-        name = cookies.get("userId") or "CN Player"
-    return IdentityResponse(game_name=name, tag_line="CN")
+            role = await _fetch_main_role(client)
+            if role:
+                fetched_name = _pick_role_name(role)
+                if fetched_name:
+                    raw_name = fetched_name
+                raw_icon = role.get("avatar_url") or role.get("card_icon")
+                if isinstance(raw_icon, str) and raw_icon.strip():
+                    card_icon = raw_icon.strip()
+    if raw_name:
+        game_name, tag = _split_role_name(raw_name)
+        return IdentityResponse(game_name=game_name, tag_line=tag or "CN", card_icon=card_icon)
+    return IdentityResponse(game_name="Valorant (CN)", tag_line="CN", card_icon=card_icon)
+
+
+def _parse_cn_match(rec: dict, idx: int) -> MatchSummary:
+    kda_str = str(rec.get("kda") or "")
+    parts = kda_str.split("/")
+    kills = deaths = assists = 0
+    if len(parts) >= 3:
+        try:
+            kills, deaths, assists = int(parts[0]), int(parts[1]), int(parts[2])
+        except ValueError:
+            pass
+    try:
+        score = int(rec.get("score_avg") or rec.get("score") or 0)
+    except (TypeError, ValueError):
+        score = 0
+
+    raw_start = rec.get("start_time") or rec.get("game_start_time") or rec.get("battle_time") or 0
+    try:
+        started_at = int(float(raw_start))
+        if 0 < started_at < 1e12:
+            started_at *= 1000
+    except (TypeError, ValueError):
+        started_at = 0
+
+    try:
+        length_secs = int(float(rec.get("game_time") or rec.get("duration") or 0))
+    except (TypeError, ValueError):
+        length_secs = 0
+
+    won: bool | None = None
+    raw_res = str(rec.get("game_result") or rec.get("result") or "").lower()
+    if raw_res in ("win", "victory", "1", "true", "胜", "胜利"):
+        won = True
+    elif raw_res in ("lose", "loss", "defeat", "0", "false", "负", "失败"):
+        won = False
+
+    return MatchSummary(
+        match_id=str(rec.get("battle_id") or rec.get("match_id") or rec.get("id") or f"cn-match:{idx}"),
+        map_name=str(rec.get("map_name") or rec.get("map") or "Unknown"),
+        queue=str(rec.get("game_mode") or rec.get("game_enum") or ""),
+        started_at=started_at,
+        length_secs=length_secs,
+        agent_name=str(rec.get("hero_name") or rec.get("agent_name") or rec.get("role_name") or ""),
+        agent_icon=str(rec.get("hero_icon") or rec.get("agent_icon") or ""),
+        kills=kills,
+        deaths=deaths,
+        assists=assists,
+        score=score,
+        won=won,
+    )
+
+
+async def get_cn_matches(
+    cookies: dict[str, str], role: dict | None = None, page_no: int = 1, page_size: int = 20
+) -> MatchesResponse:
+    """Fetch recent CN matches via /go/agame/career/record/list."""
+    if not cookies:
+        return MatchesResponse(matches=[], has_more=False)
+    try:
+        async with _build_client(cookies) as client:
+            active_role = role if role is not None else await _fetch_main_role(client)
+            grid = str(active_role.get("game_role_id") or "")
+            scene = str(active_role.get("scene") or "")
+            if not grid or not scene:
+                return MatchesResponse(matches=[], has_more=False)
+            result = await _api_post(
+                client,
+                "/go/agame/career/record/list",
+                {
+                    "game_role_id": grid,
+                    "scene": scene,
+                    "page_no": page_no,
+                    "page_size": page_size,
+                    "_t": int(time.time()),
+                },
+            )
+            if result.get("result") != 0:
+                logger.warning(
+                    "CN career/record/list returned result=%s msg=%s",
+                    result.get("result"),
+                    result.get("msg") or result.get("err_msg"),
+                )
+                return MatchesResponse(matches=[], has_more=False)
+            data = result.get("data") or {}
+            records = data.get("battle_list") or data.get("list") or []
+            matches = [_parse_cn_match(rec, idx) for idx, rec in enumerate(records) if isinstance(rec, dict)]
+            has_more = bool(data.get("next_baton"))
+            return MatchesResponse(matches=matches, has_more=has_more)
+    except (httpx.HTTPError, ValueError):
+        logger.warning("CN match history fetch failed", exc_info=True)
+        return MatchesResponse(matches=[], has_more=False)
 
 
 async def get_cn_profile(
     cookies: dict[str, str], puuid: str, cached_nickname: str | None = None
 ) -> ProfileResponse:
-    """Return a clean CN ProfileResponse using available Tencent role data."""
-    identity = await get_cn_identity(cookies, cached_nickname)
-    level: int | None = None
-    try:
+    """Return CN ProfileResponse using verified get_main_role_raw + career/record/list data."""
+    role: dict = {}
+    if cookies:
         async with _build_client(cookies) as client:
-            result = await _api_post(client, "/go/account/get_main_role_raw")
-            if result.get("result") == 0:
-                data = result.get("data") or {}
-                role = data.get("role_info") or data.get("role") or data
-                if isinstance(role, dict):
-                    raw_level = role.get("level") or role.get("account_level")
-                    if raw_level is not None:
-                        level = int(raw_level)
-    except (httpx.HTTPError, ValueError, TypeError):
-        logger.warning("CN profile role fetch failed", exc_info=True)
+            role = await _fetch_main_role(client)
+
+    raw_name = _pick_role_name(role) or (cached_nickname or "").strip()
+    if raw_name:
+        game_name, tag_line = _split_role_name(raw_name)
+        tag_line = tag_line or "CN"
+    else:
+        game_name, tag_line = "Valorant (CN)", "CN"
+
+    level: int | None = None
+    raw_level = role.get("role_level") or role.get("level") or role.get("account_level")
+    if raw_level is not None:
+        try:
+            level = int(raw_level)
+        except (TypeError, ValueError):
+            level = None
+
+    matches_resp = await get_cn_matches(cookies, role=role)
+    unavailable = ["wallet", "agents"]
+    if not matches_resp.matches:
+        unavailable.append("matches")
 
     return ProfileResponse(
         puuid=puuid,
-        game_name=identity.game_name,
-        tag_line=identity.tag_line,
+        game_name=game_name,
+        tag_line=tag_line,
         level=level,
         wallet=None,
         agents=[],
-        matches=[],
-        has_more_matches=False,
-        unavailable=["wallet", "agents", "matches"],
+        matches=matches_resp.matches,
+        has_more_matches=matches_resp.has_more,
+        unavailable=unavailable,
     )
 
 

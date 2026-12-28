@@ -50,7 +50,42 @@ def _fake_cn_transport(calls: list[tuple[str, dict, dict]], *, expire_first_stor
         if request.url.path == "/go/auth/refresh_third_token":
             return httpx.Response(200, json={"result": 0, "data": {"access_token": "new_at"}})
         if request.url.path == "/go/account/get_main_role_raw":
-            return httpx.Response(200, json={"result": 0, "data": {"role_info": {"role_name": "测试玩家#1234"}}})
+            return httpx.Response(
+                200,
+                json={
+                    "result": 0,
+                    "data": {
+                        "list": [
+                            {
+                                "role_name": "测试玩家#1234",
+                                "role_level": 88,
+                                "game_role_id": "role-1",
+                                "scene": "scene-1",
+                            }
+                        ]
+                    },
+                },
+            )
+        if request.url.path == "/go/agame/career/record/list":
+            return httpx.Response(
+                200,
+                json={
+                    "result": 0,
+                    "data": {
+                        "battle_list": [
+                            {
+                                "battle_id": "m-1",
+                                "map_name": "亚海悬城",
+                                "game_mode": "竞技模式",
+                                "kda": "18/12/5",
+                                "score_avg": 245,
+                                "game_result": "win",
+                            }
+                        ],
+                        "next_baton": "",
+                    },
+                },
+            )
         if request.url.path == "/go/mlol_store/agame/user_store":
             state["store_calls"] += 1
             if expire_first_store and state["store_calls"] == 1:

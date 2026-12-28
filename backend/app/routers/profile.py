@@ -33,7 +33,8 @@ async def get_identity(session: SessionData = Depends(get_session)) -> IdentityR
 @router.get("/matches", response_model=MatchesResponse)
 async def get_matches(start: int = Query(0, ge=0, le=1000), session: SessionData = Depends(get_session)) -> MatchesResponse:
     if session.shard == "cn":
-        return MatchesResponse(matches=[], has_more=False)
+        page_no = (start // 20) + 1
+        return await cn_store.get_cn_matches(session.cn_cookies or {}, page_no=page_no, page_size=20)
     try:
         return await profile.get_matches(session, start)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
