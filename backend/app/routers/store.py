@@ -21,6 +21,7 @@ from app.models.store import (
 from app.services import (
     account_session,
     asset_cache,
+    cn_store,
     shop_preload,
     store_cache,
     store_swap,
@@ -91,6 +92,18 @@ async def _owned_markers(session: SessionData) -> frozenset[str]:
 
 @router.get("/daily", response_model=DailyStoreResponse)
 async def daily_store(session: StoreSession, preview: bool = False) -> DailyStoreResponse:
+    if session.shard == "cn":
+        if preview:
+            return DailyStoreResponse(preview=True, offers=[], seconds_remaining=0)
+        try:
+            items, end_ts, updated_cookies = await cn_store.fetch_daily_store(session.cn_cookies or {})
+        except cn_store.CNStoreError as exc:
+            raise HTTPException(status_code=502, detail=f"CN store API error: {exc}")
+        except (httpx.HTTPStatusError, httpx.RequestError) as exc:
+            raise _handle_riot_error(exc)
+        session.cn_cookies = updated_cookies
+        return cn_store.to_daily_store_response(items, end_ts)
+
     raw = shop_preload.preview(session) if preview else None
     if raw is not None and not store_cache.daily_ready(session):
         is_preview = True

@@ -1,0 +1,220 @@
+"""Offline CN (掌上无畏契约) daily store regression checks.
+
+Run from backend with: python checks/check_cn_store.py
+"""
+
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+import httpx
+from cryptography.fernet import Fernet
+from fastapi import FastAPI
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ.update(ACCOUNT_DB=":memory:", ACCOUNT_KEY=Fernet.generate_key().decode())
+
+from app.routers import auth as auth_router
+from app.routers import store as store_router
+from app.services import cn_store
+from app.session_store import store
+
+
+def _fake_cn_transport(calls: list[tuple[str, dict, dict]], *, expire_first_store: bool = False):
+    state = {"store_calls": 0}
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        body = json.loads(request.content.decode("utf-8")) if request.content else {}
+        headers = dict(request.headers)
+        calls.append((request.url.path, body, headers))
+
+        if request.url.path == "/go/auth/refresh_client_ticket":
+            return httpx.Response(
+                200,
+                json={
+                    "result": 0,
+                    "data": {
+                        "ct_info": {
+                            "ct": "new_ct_value",
+                            "wt": "new_wt_tid",
+                            "refresh_wt_span": 3600,
+                        }
+                    },
+                },
+            )
+        if request.url.path == "/go/auth/get_client_tmp_ticket":
+            return httpx.Response(200, json={"result": 0, "data": {"ctt": "tmp"}})
+        if request.url.path == "/go/auth/refresh_third_token":
+            return httpx.Response(200, json={"result": 0, "data": {"access_token": "new_at"}})
+        if request.url.path == "/go/auth/bind_relation_list":
+            return httpx.Response(200, json={"result": 0, "data": {"list": [{"nickName": "测试玩家#1234"}]}})
+        if request.url.path == "/go/mlol_store/agame/user_store":
+            state["store_calls"] += 1
+            if expire_first_store and state["store_calls"] == 1:
+                return httpx.Response(200, json={"result": -1, "msg": "ticket expired"})
+            # Duplicate JSON payload to verify _decode_json tolerance.
+            payload = json.dumps({
+                "result": 0,
+                "data": [
+                    {"key": "other", "list": []},
+                    {
+                        "key": "dailystore",
+                        "end_ts": 2000,
+                        "list": [
+                            {
+                                "goods_id": "g-1",
+                                "goods_name": "掠影 狂徒",
+                                "rmb_price": "1290",
+                                "quality": "purple",
+                                "goods_pic": "https://example.com/reaver.png",
+                                "bg_image": "https://example.com/bg.png",
+                            },
+                            {
+                                "goods_id": "g-2",
+                                "goods_name": "混沌序曲 狂徒",
+                                "rmb_price": 1590,
+                                "quality": "orange",
+                                "goods_pic": "https://example.com/chaos.png",
+                                "bg_image": "",
+                            },
+                        ],
+                    },
+                ],
+            })
+            return httpx.Response(200, text=payload + payload)
+        return httpx.Response(404, json={"result": 404})
+
+    return httpx.MockTransport(handler)
+
+
+def _patch_client(transport: httpx.MockTransport):
+    real_build = cn_store._build_client
+
+    def fake_build(cookies: dict[str, str]) -> httpx.AsyncClient:
+        client = real_build(cookies)
+        return httpx.AsyncClient(
+            base_url=client.base_url,
+            timeout=client.timeout,
+            headers=client.headers,
+            cookies=client.cookies,
+            transport=transport,
+        )
+
+    return patch.object(cn_store, "_build_client", side_effect=fake_build)
+
+
+async def test_unit_helpers() -> None:
+    parsed = cn_store.parse_cookie("userId=u123; openid=o456; acctype=qc; ct=old_ct; tid=old_tid")
+    assert parsed["userId"] == "u123"
+    assert parsed["ct"] == "old_ct"
+    decoded = cn_store._decode_json('{"result":0}{"result":0}')
+    assert decoded == {"result": 0}
+
+    try:
+        await cn_store.authenticate_cn_cookies("userId=u123; openid=o456")
+    except cn_store.CNAuthError:
+        pass
+    else:
+        raise AssertionError("Expected CNAuthError when ct is missing")
+
+    resp = cn_store.to_daily_store_response(
+        [
+            {
+                "goods_id": "g-1",
+                "goods_name": "掠影 狂徒",
+                "rmb_price": "1290",
+                "quality": "purple",
+                "goods_pic": "https://example.com/reaver.png",
+                "bg_image": "https://example.com/bg.png",
+            }
+        ],
+        end_ts=2000,
+        now=1000,
+    )
+    assert resp.seconds_remaining == 1000
+    assert len(resp.offers) == 1
+    assert resp.offers[0].name == "掠影 狂徒"
+    assert resp.offers[0].cost == 1290
+    assert resp.offers[0].content_tier_name == "Premium Edition"
+    assert resp.offers[0].content_tier_color == "d1548d"
+
+
+async def test_auth_and_daily_route() -> None:
+    app = FastAPI()
+    app.include_router(auth_router.router, prefix="/api/auth")
+    app.include_router(store_router.router, prefix="/api/store")
+
+    calls: list[tuple[str, dict, dict]] = []
+    transport = _fake_cn_transport(calls, expire_first_store=True)
+
+    with _patch_client(transport):
+        async with httpx.AsyncClient(
+            transport=httpx.ASGITransport(app=app),
+            base_url="http://test",
+        ) as client:
+            login = await client.post(
+                "/api/auth/cn",
+                json={"cookie": "userId=u123; openid=o456; acctype=qc; ct=old_ct; tid=old_tid"},
+            )
+            assert login.status_code == 200, login.text
+            data = login.json()
+            assert data["status"] == "success", data
+            assert data["region"] == "cn"
+            assert data["nickname"] == "测试玩家#1234"
+            assert data["puuid"] == "cn:u123"
+            token = data["session_token"]
+
+            # Verify exact auth call ordering
+            paths = [c[0] for c in calls]
+            assert paths == [
+                "/go/auth/refresh_client_ticket",
+                "/go/auth/get_client_tmp_ticket",
+                "/go/auth/refresh_third_token",
+                "/go/auth/bind_relation_list",
+            ], paths
+            assert calls[1][1]["ct"] == "new_ct_value"
+
+            headers = {"Authorization": f"Bearer {token}"}
+            sess = await client.get("/api/auth/session", headers=headers)
+            assert sess.status_code == 200
+            assert sess.json()["valid"] is True
+            assert sess.json()["region"] == "cn"
+            assert sess.json()["nickname"] == "测试玩家#1234"
+
+            calls.clear()
+            with patch.object(cn_store.time, "time", return_value=1500):
+                daily = await client.get("/api/store/daily", headers=headers)
+            assert daily.status_code == 200, daily.text
+            body = daily.json()
+            assert body["seconds_remaining"] == 500
+            assert [o["name"] for o in body["offers"]] == ["掠影 狂徒", "混沌序曲 狂徒"]
+            assert [o["cost"] for o in body["offers"]] == [1290, 1590]
+            assert [o["content_tier_color"] for o in body["offers"]] == ["d1548d", "f5955b"]
+
+            # Confirm automatic refresh retry fired after expired ticket response.
+            assert [c[0] for c in calls] == [
+                "/go/mlol_store/agame/user_store",
+                "/go/auth/refresh_client_ticket",
+                "/go/auth/get_client_tmp_ticket",
+                "/go/auth/refresh_third_token",
+                "/go/mlol_store/agame/user_store",
+            ]
+            # Confirm refreshed cookie persisted on the session.
+            saved = store.get_valid(token)
+            assert saved is not None and saved.cn_cookies is not None
+            assert saved.cn_cookies["ct"] == "new_ct_value"
+            assert saved.cn_cookies["tid"] == "new_wt_tid"
+            assert saved.cn_cookies["access_token"] == "new_at"
+
+
+async def main() -> None:
+    await test_unit_helpers()
+    await test_auth_and_daily_route()
+    print("OK: check_cn_store passed")
+
+
+if __name__ == "__main__":
+    asyncio.run(main())

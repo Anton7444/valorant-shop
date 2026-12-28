@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field
 
 from app.config import settings
 from app.models.auth import SessionData
-from app.services import riot_auth
+from app.services import cn_qr, cn_store, riot_auth
 from app.accounts import accounts
 from app.session_store import store
 
@@ -90,11 +90,17 @@ class TokenSubmitRequest(BaseModel):
     url: str = Field(max_length=16_384)  # a pasted Riot redirect URL is a few KB at most
 
 
+class CNLoginRequest(BaseModel):
+    cookie: str = Field(max_length=16_384)  # pasted 掌上无畏契约 cookie string
+
+
 class LoginResponse(BaseModel):
     status: str  # "success" | "error"
     session_token: str | None = None
     puuid: str | None = None
     promo: bool = False
+    region: str | None = None
+    nickname: str | None = None
     error: str | None = None
 
 
@@ -138,6 +144,7 @@ async def submit_token(body: TokenSubmitRequest, request: Request) -> LoginRespo
             session_token=session_token,
             puuid=puuid,
             promo=settings.is_promo_target(puuid),
+            region=region,
         )
 
     except riot_auth.AuthenticationError as e:
@@ -153,6 +160,107 @@ async def submit_token(body: TokenSubmitRequest, request: Request) -> LoginRespo
     except Exception:
         logger.exception("Token submission failed")
         return LoginResponse(status="error", error="Authentication failed unexpectedly")
+
+
+@router.post("/cn", response_model=LoginResponse)
+async def submit_cn_cookie(body: CNLoginRequest, request: Request) -> LoginResponse:
+    """Authenticate a CN (掌上无畏契约) player using pasted cookies."""
+    _check_rate_limit(_client_ip(request))
+
+    try:
+        result = await cn_store.authenticate_cn_cookies(body.cookie)
+        session_data = SessionData(
+            access_token=result.access_token,
+            entitlements_token="",
+            puuid=result.puuid,
+            shard="cn",
+            region="cn",
+            cn_cookies=result.cookies,
+            nickname=result.nickname or None,
+        )
+        session_token = store.create(session_data)
+        return LoginResponse(
+            status="success",
+            session_token=session_token,
+            puuid=result.puuid,
+            region="cn",
+            nickname=result.nickname or None,
+        )
+    except cn_store.CNAuthError as e:
+        return LoginResponse(status="error", error=str(e))
+    except httpx.HTTPStatusError as e:
+        logger.error("CN API HTTP error: %s", e.response.status_code)
+        return LoginResponse(status="error", error=f"CN API error ({e.response.status_code})")
+    except httpx.RequestError as e:
+        logger.error("Network error contacting CN server: %s", e)
+        return LoginResponse(status="error", error="Could not reach CN servers. Try again.")
+    except Exception:
+        logger.exception("CN cookie login failed")
+        return LoginResponse(status="error", error="CN authentication failed unexpectedly")
+
+
+class CNQrStartResponse(BaseModel):
+    status: str  # "ok" | "error"
+    qr_id: str | None = None
+    provider: str | None = None
+    qr_image: str | None = None
+    expires_in: int | None = None
+    error: str | None = None
+
+
+class CNQrPollResponse(BaseModel):
+    status: str  # "waiting" | "scanned" | "expired" | "success" | "error"
+    message: str | None = None
+    session_token: str | None = None
+    puuid: str | None = None
+    region: str | None = None
+    nickname: str | None = None
+
+
+@router.post("/cn/qr/start", response_model=CNQrStartResponse)
+async def start_cn_qr(request: Request, provider: str = "qq") -> CNQrStartResponse:
+    """Start a QQ or WeChat QR code login session for CN Valorant."""
+    _check_rate_limit(_client_ip(request))
+    normalized = provider.lower()
+    if normalized not in ("qq", "wechat"):
+        return CNQrStartResponse(status="error", error="Unsupported QR provider")
+    try:
+        data = await cn_qr.start_qr_login(normalized)  # type: ignore[arg-type]
+        return CNQrStartResponse(status="ok", **data)
+    except cn_qr.CNQrError as exc:
+        return CNQrStartResponse(status="error", error=str(exc))
+    except Exception:
+        logger.exception("CN QR start failed")
+        return CNQrStartResponse(status="error", error="Could not generate QR code")
+
+
+@router.get("/cn/qr/poll", response_model=CNQrPollResponse)
+async def poll_cn_qr(qr_id: str) -> CNQrPollResponse:
+    """Poll a pending QQ or WeChat QR code login session."""
+    result = await cn_qr.poll_qr_login(qr_id)
+    if result["status"] != "success":
+        return CNQrPollResponse(
+            status=result["status"],
+            message=result.get("message"),
+        )
+    session_data = SessionData(
+        access_token=result["access_token"],
+        entitlements_token="",
+        puuid=result["puuid"],
+        shard="cn",
+        region="cn",
+        cn_cookies=result["cookies"],
+        nickname=result["nickname"] or None,
+    )
+    session_token = store.create(session_data)
+    return CNQrPollResponse(
+        status="success",
+        session_token=session_token,
+        puuid=result["puuid"],
+        region="cn",
+        nickname=result["nickname"] or None,
+    )
+
 
 
 @router.post("/logout")
@@ -181,4 +289,7 @@ async def check_session(request: Request) -> dict:
     if not session:
         return {"valid": False}
 
-    return {"valid": True, "puuid": session.puuid}
+    payload = {"valid": True, "puuid": session.puuid, "region": session.region}
+    if session.nickname:
+        payload["nickname"] = session.nickname
+    return payload

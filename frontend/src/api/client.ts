@@ -70,6 +70,8 @@ export interface LoginResponse {
   session_token?: string | null;
   puuid?: string | null;
   promo?: boolean;
+  region?: string | null;
+  nickname?: string | null;
   error?: string | null;
 }
 
@@ -122,6 +124,41 @@ export function submitToken(url: string): Promise<LoginResponse> {
     method: 'POST',
     body: JSON.stringify({ url }),
   });
+}
+
+export function submitCnCookie(cookie: string): Promise<LoginResponse> {
+  return request('/api/auth/cn', {
+    method: 'POST',
+    body: JSON.stringify({ cookie }),
+  });
+}
+
+export type CNQrProvider = 'qq' | 'wechat';
+
+export interface CNQrStartResponse {
+  status: 'ok' | 'error';
+  qr_id?: string | null;
+  provider?: CNQrProvider | null;
+  qr_image?: string | null;
+  expires_in?: number | null;
+  error?: string | null;
+}
+
+export interface CNQrPollResponse {
+  status: 'waiting' | 'scanned' | 'expired' | 'success' | 'error';
+  message?: string | null;
+  session_token?: string | null;
+  puuid?: string | null;
+  region?: string | null;
+  nickname?: string | null;
+}
+
+export function startCnQr(provider: CNQrProvider): Promise<CNQrStartResponse> {
+  return request(`/api/auth/cn/qr/start?provider=${provider}`, { method: 'POST' });
+}
+
+export function pollCnQr(qrId: string): Promise<CNQrPollResponse> {
+  return request(`/api/auth/cn/qr/poll?qr_id=${encodeURIComponent(qrId)}`);
 }
 
 export function logout(): Promise<{ status: string }> {

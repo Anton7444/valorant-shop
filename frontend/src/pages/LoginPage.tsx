@@ -6,8 +6,9 @@ import * as api from '../api/client';
 import { applyAccountSettings } from '../utils/accountSettings';
 import SavedSignIns from '../components/SavedSignIns';
 import GoogleSignIn from '../components/GoogleSignIn';
+import CnQrLogin from '../components/CnQrLogin';
 
-type Stage = 'start' | 'paste';
+type Stage = 'start' | 'paste' | 'cn';
 
 // Try to start with sound (the login click counts as a user gesture); if the
 // browser refuses, fall back to muted playback rather than a frozen frame.
@@ -168,6 +169,13 @@ export default function LoginPage() {
     void finishLogin(pastedUrl.trim());
   }
 
+  function handleCnLoginSuccess(sessionToken: string, puuid: string) {
+    sessionStorage.removeItem('login_stage');
+    api.storeToken(sessionToken);
+    dispatch({ type: 'LOGIN_SUCCESS', puuid });
+    navigate('/shop');
+  }
+
   function handleBack() {
     sessionStorage.removeItem('login_stage');
     setStage('start');
@@ -225,6 +233,18 @@ export default function LoginPage() {
                   {loading && <Spinner />}
                   SIGN IN WITH RIOT
                 </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setError(null);
+                    setStage('cn');
+                  }}
+                  disabled={loading || googleBusy}
+                  className="flex w-full items-center justify-center gap-2 rounded border border-border/80 bg-bg-primary/60 py-2.5 text-xs font-semibold uppercase tracking-widest text-text-secondary transition-colors hover:border-accent-red/60 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
+                  style={{ fontFamily: "'Oswald', sans-serif" }}
+                >
+                  CN SERVER (掌上无畏契约)
+                </button>
               </div>
 
               <p className="mt-4 text-center text-xs leading-relaxed text-text-secondary/70">
@@ -257,6 +277,8 @@ export default function LoginPage() {
                 <p className="mt-4 text-center text-sm text-accent-red">{error}</p>
               )}
             </>
+          ) : stage === 'cn' ? (
+            <CnQrLogin onSuccess={handleCnLoginSuccess} onBack={handleBack} />
           ) : (
             <div className="animate-slide-in space-y-4">
               <div className="rounded border border-border bg-bg-primary p-4 text-sm text-text-secondary">
