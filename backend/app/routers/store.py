@@ -104,9 +104,19 @@ async def daily_store(session: StoreSession, preview: bool = False) -> DailyStor
         except (httpx.HTTPStatusError, httpx.RequestError) as exc:
             raise _handle_riot_error(exc)
         session.cn_cookies = updated_cookies
+        logger.info(
+            "CN user_store sections: %s",
+            [(s.get("key"), len(s.get("list") or [])) for s in sections],
+        )
         daily_section = next((s for s in sections if s.get("key") == "dailystore"), None)
-        items = list(daily_section.get("list") or []) if daily_section else []
-        end_ts = daily_section.get("end_ts", 0) if daily_section else 0
+        if not daily_section or not (daily_section.get("list") or []):
+            logger.warning("CN user_store missing dailystore; keys=%s", [s.get("key") for s in sections])
+            raise HTTPException(
+                status_code=502,
+                detail="CN store returned no daily offers. Try refreshing or signing in again.",
+            )
+        items = list(daily_section.get("list") or [])
+        end_ts = daily_section.get("end_ts", 0)
         try:
             end_ts_int = int(end_ts or 0)
         except (TypeError, ValueError):

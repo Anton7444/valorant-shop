@@ -222,11 +222,11 @@ async def _refresh_third_token(client: httpx.AsyncClient, cookies: dict[str, str
     return cookies.get("access_token", "")
 
 
-def _pick_nickname(obj: object) -> str:
-    """Search a Tencent role/bind dict for a usable player nickname."""
+def _pick_role_name(obj: object) -> str:
+    """Search a Tencent Valorant role dict for the in-game role name (not social nickname)."""
     if not isinstance(obj, dict):
         return ""
-    for key in ("nickName", "nick_name", "roleName", "role_name", "game_name", "display_name", "name"):
+    for key in ("role_name", "roleName", "game_name", "gameName", "display_name", "name"):
         val = obj.get(key)
         if isinstance(val, str) and val.strip():
             return val.strip()
@@ -234,38 +234,25 @@ def _pick_nickname(obj: object) -> str:
 
 
 async def _fetch_bind_nickname(client: httpx.AsyncClient) -> str:
-    """Fetch the primary bound Valorant CN nickname via bind_relation_list or get_main_role_raw."""
-    try:
-        result = await _api_post(client, "/go/auth/bind_relation_list")
-        if result.get("result") == 0:
-            data = result.get("data") or {}
-            bind_list = data.get("list") or []
-            for entry in bind_list:
-                name = _pick_nickname(entry)
-                if name:
-                    return name
-            name = _pick_nickname(data)
-            if name:
-                return name
-    except (httpx.HTTPError, ValueError):
-        logger.warning("CN bind_relation_list failed", exc_info=True)
-
-    try:
-        result = await _api_post(client, "/go/account/get_main_role_raw")
-        if result.get("result") == 0:
+    """Fetch the bound Valorant CN in-game role name (avoiding WeChat/QQ social nickname)."""
+    for path in ("/go/account/get_main_role_raw", "/go/mine/card/val_card"):
+        try:
+            result = await _api_post(client, path)
+            if result.get("result") != 0:
+                continue
             data = result.get("data") or {}
             for candidate in (
                 data.get("role_info"),
                 data.get("role"),
                 data.get("main_role"),
+                data.get("user_info"),
                 data,
             ):
-                name = _pick_nickname(candidate)
+                name = _pick_role_name(candidate)
                 if name:
                     return name
-    except (httpx.HTTPError, ValueError):
-        logger.warning("CN get_main_role_raw failed", exc_info=True)
-
+        except (httpx.HTTPError, ValueError):
+            logger.warning("CN %s failed", path, exc_info=True)
     return ""
 
 
@@ -492,12 +479,12 @@ async def _resolve_cn_skin(item: dict, idx: int) -> SkinOffer:
     if skin:
         tier_uuid = skin.get("contentTierUuid", "")
         tier = asset_cache.get_content_tier(tier_uuid)
-        tier_name = tier["name"] if tier else CN_QUALITY_MAP.get(quality, ("Unknown", ""))[0]
-        tier_color = tier["highlight_color"] if tier else CN_QUALITY_MAP.get(quality, ("Unknown", ""))[1]
+        tier_name = tier["name"] if tier else "Unknown"
+        tier_color = tier["highlight_color"] if tier else ""
         return SkinOffer(
             uuid=skin["uuid"],
-            name=skin.get("displayName") or raw_name,
-            display_icon=skin.get("displayIcon") or goods_pic,
+            name=skin.get("displayName", "Unknown"),
+            display_icon=skin.get("displayIcon", "") or goods_pic,
             alt_icons=skin.get("altIcons", []),
             chromas=storefront._build_chromas(skin),
             content_tier_uuid=tier_uuid,
@@ -505,7 +492,7 @@ async def _resolve_cn_skin(item: dict, idx: int) -> SkinOffer:
             content_tier_color=tier_color,
             cost=cost,
             levels=storefront._build_levels(skin, matched_uuid, *uuids),
-            background=asset_cache.get_skin_background(skin) or bg_image,
+            background=asset_cache.get_skin_background(skin),
         )
 
     # Fallback when skin cannot be matched in asset_cache

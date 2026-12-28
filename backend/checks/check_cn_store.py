@@ -49,8 +49,8 @@ def _fake_cn_transport(calls: list[tuple[str, dict, dict]], *, expire_first_stor
             return httpx.Response(200, json={"result": 0, "data": {"ctt": "tmp"}})
         if request.url.path == "/go/auth/refresh_third_token":
             return httpx.Response(200, json={"result": 0, "data": {"access_token": "new_at"}})
-        if request.url.path == "/go/auth/bind_relation_list":
-            return httpx.Response(200, json={"result": 0, "data": {"list": [{"nickName": "测试玩家#1234"}]}})
+        if request.url.path == "/go/account/get_main_role_raw":
+            return httpx.Response(200, json={"result": 0, "data": {"role_info": {"role_name": "测试玩家#1234"}}})
         if request.url.path == "/go/mlol_store/agame/user_store":
             state["store_calls"] += 1
             if expire_first_store and state["store_calls"] == 1:
@@ -174,7 +174,7 @@ async def test_auth_and_daily_route() -> None:
                 "/go/auth/refresh_client_ticket",
                 "/go/auth/get_client_tmp_ticket",
                 "/go/auth/refresh_third_token",
-                "/go/auth/bind_relation_list",
+                "/go/account/get_main_role_raw",
             ], paths
             assert calls[1][1]["ct"] == "new_ct_value"
 
