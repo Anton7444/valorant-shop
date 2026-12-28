@@ -146,7 +146,7 @@ export default function ShopPage() {
             {/* Daily Store */}
             <section className="mb-12">
               <SectionHeading>Daily store</SectionHeading>
-              <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+              <div className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${offers.length === 0 ? 'animate-pulse' : ''}`}>
                 {offers.length > 0
                   ? offers.map((skin, index) => (
                       <SkinCard key={skin.uuid} skin={skin} startRevealed={!isNewStore} index={index} />

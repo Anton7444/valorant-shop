@@ -670,7 +670,24 @@ def _parse_cn_match(rec: dict, idx: int) -> MatchSummary:
     except (TypeError, ValueError):
         score = 0
 
-    raw_start = rec.get("start_time") or rec.get("game_start_time") or rec.get("battle_time") or 0
+    # Map name: prefer used_map.name, fallback to content ("...|MapName") or map_name
+    used_map = rec.get("used_map") if isinstance(rec.get("used_map"), dict) else {}
+    map_name = str(used_map.get("name") or rec.get("map_name") or rec.get("map") or "").strip()
+    content = str(rec.get("content") or "")
+    if not map_name and "|" in content:
+        map_name = content.split("|")[-1].strip()
+    if not map_name:
+        map_name = "Unknown"
+
+    # Match timestamp: prefer `ts` (epoch seconds or ms)
+    raw_start = (
+        rec.get("ts")
+        or rec.get("match_time")
+        or rec.get("start_time")
+        or rec.get("game_start_time")
+        or rec.get("battle_time")
+        or 0
+    )
     try:
         started_at = int(float(raw_start))
         if 0 < started_at < 1e12:
@@ -679,30 +696,61 @@ def _parse_cn_match(rec: dict, idx: int) -> MatchSummary:
         started_at = 0
 
     try:
-        length_secs = int(float(rec.get("game_time") or rec.get("duration") or 0))
+        length_secs = int(float(rec.get("duration") or rec.get("game_time") or 0))
     except (TypeError, ValueError):
         length_secs = 0
 
+    rounds_won: int | None = None
+    rounds_lost: int | None = None
+    if rec.get("round_won") is not None:
+        try:
+            rounds_won = int(rec["round_won"])
+        except (TypeError, ValueError):
+            rounds_won = None
+    if rec.get("round_fail") is not None:
+        try:
+            rounds_lost = int(rec["round_fail"])
+        except (TypeError, ValueError):
+            rounds_lost = None
+
     won: bool | None = None
-    raw_res = str(rec.get("game_result") or rec.get("result") or "").lower()
-    if raw_res in ("win", "victory", "1", "true", "胜", "胜利"):
+    raw_res = str(rec.get("result_title") or rec.get("game_result") or rec.get("result") or "").strip().lower()
+    if raw_res in ("win", "victory", "1", "true", "胜", "胜利", "获胜"):
         won = True
-    elif raw_res in ("lose", "loss", "defeat", "0", "false", "负", "失败"):
+    elif raw_res in ("lose", "loss", "defeat", "0", "false", "负", "失败", "败"):
         won = False
+    elif raw_res in ("draw", "tie", "平", "平局"):
+        won = None
+    elif rounds_won is not None and rounds_lost is not None and rounds_won != rounds_lost:
+        won = rounds_won > rounds_lost
+
+    used_hero = rec.get("used_hero") if isinstance(rec.get("used_hero"), dict) else {}
+    agent_name = str(used_hero.get("name") or rec.get("hero_name") or rec.get("agent_name") or "")
+    agent_icon = str(used_hero.get("icon") or rec.get("hero_icon") or rec.get("agent_icon") or "")
+
+    head_hits = 0
+    if rec.get("headshots") is not None:
+        try:
+            head_hits = int(rec["headshots"])
+        except (TypeError, ValueError):
+            head_hits = 0
 
     return MatchSummary(
         match_id=str(rec.get("battle_id") or rec.get("match_id") or rec.get("id") or f"cn-match:{idx}"),
-        map_name=str(rec.get("map_name") or rec.get("map") or "Unknown"),
+        map_name=map_name,
         queue=str(rec.get("game_mode") or rec.get("game_enum") or ""),
         started_at=started_at,
         length_secs=length_secs,
-        agent_name=str(rec.get("hero_name") or rec.get("agent_name") or rec.get("role_name") or ""),
-        agent_icon=str(rec.get("hero_icon") or rec.get("agent_icon") or ""),
+        agent_name=agent_name,
+        agent_icon=agent_icon,
         kills=kills,
         deaths=deaths,
         assists=assists,
         score=score,
+        head_hits=head_hits,
         won=won,
+        rounds_won=rounds_won,
+        rounds_lost=rounds_lost,
     )
 
 
