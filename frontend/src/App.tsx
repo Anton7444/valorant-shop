@@ -1,9 +1,10 @@
 import { PageLoader } from './components/Skeletons';
 import { lazy, Suspense } from 'react';
 import { BrowserRouter, Routes, Route } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider, useAuth } from './context/AuthContext';
 import ErrorBoundary from './components/ErrorBoundary';
 import ProtectedRoute from './components/ProtectedRoute';
+import CnWorkInProgress from './components/CnWorkInProgress';
 import LoginPage from './pages/LoginPage';
 import ShopPage from './pages/ShopPage';
 import { LanguageProvider } from './context/LanguageContext';
@@ -19,6 +20,14 @@ const ReflectivePage = lazy(() => import('./pages/ReflectivePage'));
 const BattlePassPage = lazy(() => import('./pages/BattlePassPage'));
 const ProfilePage = lazy(() => import('./pages/ProfilePage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+
+function CnGate({ page, children }: { page: string; children: React.ReactNode }) {
+  const { state } = useAuth();
+  if (state.puuid?.startsWith('cn:')) {
+    return <CnWorkInProgress page={page} />;
+  }
+  return <>{children}</>;
+}
 
 export default function App() {
   return (
@@ -49,7 +58,9 @@ export default function App() {
                   path="/profile"
                   element={
                     <ProtectedRoute>
-                      <ProfilePage />
+                      <CnGate page="Profile">
+                        <ProfilePage />
+                      </CnGate>
                     </ProtectedRoute>
                   }
                 />
@@ -57,7 +68,9 @@ export default function App() {
                   path="/battlepass"
                   element={
                     <ProtectedRoute>
-                      <BattlePassPage />
+                      <CnGate page="Battle Pass">
+                        <BattlePassPage />
+                      </CnGate>
                     </ProtectedRoute>
                   }
                 />
@@ -65,7 +78,9 @@ export default function App() {
                   path="/accessories"
                   element={
                     <ProtectedRoute>
-                      <AccessoryPage />
+                      <CnGate page="Accessories">
+                        <AccessoryPage />
+                      </CnGate>
                     </ProtectedRoute>
                   }
                 />
