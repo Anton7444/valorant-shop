@@ -134,20 +134,24 @@ export default function ShopPage() {
         ) : (
           <>
             {/* Countdown */}
-            <div className="mb-8 flex justify-center">
-              <CountdownTimer
-                secondsRemaining={secondsRemaining}
-                onExpire={refresh}
-              />
-            </div>
+            {secondsRemaining > 0 && (
+              <div className="mb-8 flex justify-center">
+                <CountdownTimer
+                  secondsRemaining={secondsRemaining}
+                  onExpire={refresh}
+                />
+              </div>
+            )}
 
             {/* Daily Store */}
             <section className="mb-12">
               <SectionHeading>Daily store</SectionHeading>
               <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
-                {offers.map((skin, index) => (
-                  <SkinCard key={skin.uuid} skin={skin} startRevealed={!isNewStore} index={index} />
-                ))}
+                {offers.length > 0
+                  ? offers.map((skin, index) => (
+                      <SkinCard key={skin.uuid} skin={skin} startRevealed={!isNewStore} index={index} />
+                    ))
+                  : [0, 1, 2, 3].map((i) => <SkinCardSkeleton key={i} />)}
               </div>
             </section>
 

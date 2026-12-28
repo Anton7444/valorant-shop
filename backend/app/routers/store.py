@@ -91,7 +91,7 @@ async def _owned_markers(session: SessionData) -> frozenset[str]:
 
 
 @router.get("/daily", response_model=DailyStoreResponse)
-async def daily_store(session: StoreSession, preview: bool = False) -> DailyStoreResponse:
+async def daily_store(request: Request, session: StoreSession, preview: bool = False) -> DailyStoreResponse:
     if session.shard == "cn":
         if preview:
             return DailyStoreResponse(preview=True, offers=[], seconds_remaining=0)
@@ -104,6 +104,9 @@ async def daily_store(session: StoreSession, preview: bool = False) -> DailyStor
         except (httpx.HTTPStatusError, httpx.RequestError) as exc:
             raise _handle_riot_error(exc)
         session.cn_cookies = updated_cookies
+        auth = request.headers.get("Authorization", "")
+        if auth.startswith("Bearer "):
+            store.update(auth[7:], session)
         logger.info(
             "CN user_store sections: %s",
             [(s.get("key"), len(s.get("list") or [])) for s in sections],

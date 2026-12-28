@@ -119,11 +119,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         picture: known?.picture,
       });
     }
-    const named = known && (known.detail.includes('#') || (known.kind === 'riot' && !known.label.startsWith('Riot ') && known.label !== 'Valorant (CN)'));
+    const isCn = Boolean(puuid?.startsWith('cn:'));
+    const named = !isCn && known && (known.detail.includes('#') || (known.kind === 'riot' && !known.label.startsWith('Riot ')));
     if (named || (account && account.riot.state !== 'linked')) return;
     api.getIdentity().then((id) => {
       if (api.getStoredToken() !== token || !id.game_name) return;
-      const isCn = Boolean(puuid?.startsWith('cn:'));
       const riotName = `${id.game_name}${id.tag_line ? `#${id.tag_line}` : ''}`;
       if (account) {
         saveAccount({
