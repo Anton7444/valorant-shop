@@ -240,10 +240,10 @@ export default function LoginPage() {
                     setStage('cn');
                   }}
                   disabled={loading || googleBusy}
-                  className="flex w-full items-center justify-center gap-2 rounded border border-border/80 bg-bg-primary/60 py-2.5 text-xs font-semibold uppercase tracking-widest text-text-secondary transition-colors hover:border-accent-red/60 hover:text-text-primary disabled:cursor-not-allowed disabled:opacity-60"
+                  className="flex w-full items-center justify-center gap-2 rounded bg-accent-red py-3 text-sm font-bold uppercase tracking-widest text-white transition-all hover:brightness-110 hover:shadow-[0_8px_24px_-8px_rgba(255,70,85,0.6)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                   style={{ fontFamily: "'Oswald', sans-serif" }}
                 >
-                  CN SERVER (掌上无畏契约)
+                  Valorant (CN)
                 </button>
               </div>
 

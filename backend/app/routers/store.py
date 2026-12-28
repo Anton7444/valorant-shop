@@ -96,13 +96,22 @@ async def daily_store(session: StoreSession, preview: bool = False) -> DailyStor
         if preview:
             return DailyStoreResponse(preview=True, offers=[], seconds_remaining=0)
         try:
-            items, end_ts, updated_cookies = await cn_store.fetch_daily_store(session.cn_cookies or {})
+            sections, updated_cookies = await cn_store.fetch_store_sections(
+                session.cn_cookies or {}, cache_key=session.puuid
+            )
         except cn_store.CNStoreError as exc:
             raise HTTPException(status_code=502, detail=f"CN store API error: {exc}")
         except (httpx.HTTPStatusError, httpx.RequestError) as exc:
             raise _handle_riot_error(exc)
         session.cn_cookies = updated_cookies
-        return cn_store.to_daily_store_response(items, end_ts)
+        daily_section = next((s for s in sections if s.get("key") == "dailystore"), None)
+        items = list(daily_section.get("list") or []) if daily_section else []
+        end_ts = daily_section.get("end_ts", 0) if daily_section else 0
+        try:
+            end_ts_int = int(end_ts or 0)
+        except (TypeError, ValueError):
+            end_ts_int = 0
+        return await cn_store.to_daily_store_response(items, end_ts_int)
 
     raw = shop_preload.preview(session) if preview else None
     if raw is not None and not store_cache.daily_ready(session):
@@ -126,6 +135,15 @@ async def daily_store(session: StoreSession, preview: bool = False) -> DailyStor
 
 @router.get("/nightmarket", response_model=NightMarketResponse)
 async def night_market(session: StoreSession) -> NightMarketResponse:
+    if session.shard == "cn":
+        try:
+            sections, updated_cookies = await cn_store.fetch_store_sections(
+                session.cn_cookies or {}, cache_key=session.puuid
+            )
+            session.cn_cookies = updated_cookies
+            return await cn_store.sections_to_night_market(sections)
+        except (cn_store.CNStoreError, httpx.HTTPStatusError, httpx.RequestError):
+            return NightMarketResponse(offers=[], seconds_remaining=0)
     try:
         raw = await store_cache.shop(session)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
@@ -138,6 +156,15 @@ async def night_market(session: StoreSession) -> NightMarketResponse:
 
 @router.get("/accessories", response_model=AccessoryStoreResponse)
 async def accessory_store(session: StoreSession) -> AccessoryStoreResponse:
+    if session.shard == "cn":
+        try:
+            sections, updated_cookies = await cn_store.fetch_store_sections(
+                session.cn_cookies or {}, cache_key=session.puuid
+            )
+            session.cn_cookies = updated_cookies
+            return await cn_store.sections_to_accessories(sections)
+        except (cn_store.CNStoreError, httpx.HTTPStatusError, httpx.RequestError):
+            return AccessoryStoreResponse(offers=[], seconds_remaining=0)
     try:
         raw = await store_cache.shop(session)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
@@ -147,6 +174,8 @@ async def accessory_store(session: StoreSession) -> AccessoryStoreResponse:
 
 @router.get("/bundle", response_model=BundleResponse)
 async def featured_bundle(session: StoreSession) -> BundleResponse:
+    if session.shard == "cn":
+        return cn_store.get_public_bundle_fallback()
     try:
         raw = await store_cache.shop(session)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
@@ -162,6 +191,8 @@ async def public_featured_bundle() -> BundleResponse:
 
 @router.get("/wallet", response_model=Wallet)
 async def wallet(session: StoreSession) -> Wallet:
+    if session.shard == "cn":
+        return Wallet(valorant_points=0, radianite_points=0, kingdom_credits=0)
     try:
         return await store_cache.wallet(session)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
@@ -170,6 +201,8 @@ async def wallet(session: StoreSession) -> Wallet:
 
 @router.get("/inventory", response_model=InventoryResponse)
 async def inventory(session: StoreSession) -> InventoryResponse:
+    if session.shard == "cn":
+        return InventoryResponse(skins=[], weapons=[])
     try:
         owned_ids = await storefront.fetch_owned_skin_level_ids(
             session.access_token, session.entitlements_token, session.puuid, session.shard

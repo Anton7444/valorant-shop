@@ -20,6 +20,8 @@ export interface AccountInfo {
 export interface SessionResponse {
   valid: boolean;
   puuid?: string | null;
+  region?: string | null;
+  nickname?: string | null;
   account?: AccountInfo;
 }
 

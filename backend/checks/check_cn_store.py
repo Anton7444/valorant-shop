@@ -120,25 +120,26 @@ async def test_unit_helpers() -> None:
     else:
         raise AssertionError("Expected CNAuthError when ct is missing")
 
-    resp = cn_store.to_daily_store_response(
-        [
-            {
-                "goods_id": "g-1",
-                "goods_name": "掠影 狂徒",
-                "rmb_price": "1290",
-                "quality": "purple",
-                "goods_pic": "https://example.com/reaver.png",
-                "bg_image": "https://example.com/bg.png",
-            }
-        ],
-        end_ts=2000,
-        now=1000,
-    )
+    with patch.object(cn_store, "_ensure_zh_cn_index", return_value={}):
+        resp = await cn_store.to_daily_store_response(
+            [
+                {
+                    "goods_id": "g-1",
+                    "goods_name": "掠影 狂徒",
+                    "rmb_price": "1290",
+                    "quality": "purple",
+                    "goods_pic": "https://example.com/reaver.png",
+                    "bg_image": "https://example.com/bg.png",
+                }
+            ],
+            end_ts=2000,
+            now=1000,
+        )
     assert resp.seconds_remaining == 1000
     assert len(resp.offers) == 1
     assert resp.offers[0].name == "掠影 狂徒"
     assert resp.offers[0].cost == 1290
-    assert resp.offers[0].content_tier_name == "Premium Edition"
+    assert resp.offers[0].content_tier_name == "Premium"
     assert resp.offers[0].content_tier_color == "d1548d"
 
 
@@ -185,7 +186,11 @@ async def test_auth_and_daily_route() -> None:
             assert sess.json()["nickname"] == "测试玩家#1234"
 
             calls.clear()
-            with patch.object(cn_store.time, "time", return_value=1500):
+            cn_store._store_cache.clear()
+            with (
+                patch.object(cn_store.time, "time", return_value=1500),
+                patch.object(cn_store, "_ensure_zh_cn_index", return_value={}),
+            ):
                 daily = await client.get("/api/store/daily", headers=headers)
             assert daily.status_code == 200, daily.text
             body = daily.json()

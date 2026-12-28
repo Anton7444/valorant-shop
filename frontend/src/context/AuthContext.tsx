@@ -110,15 +110,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         detail: known?.detail?.includes('#') ? known.detail : account.email, picture: account.picture ?? undefined,
       });
     } else if (puuid) {
+      const isCn = puuid.startsWith('cn:');
+      const fallbackLabel = isCn ? 'Valorant (CN)' : `Riot ${puuid.slice(0, 8)}`;
       saveAccount({
-        token, kind: 'riot', key: `r:${puuid}`, label: known?.label.startsWith('Riot ') === false ? known.label : `Riot ${puuid.slice(0, 8)}`,
-        detail: known?.detail ?? puuid.slice(0, 8), picture: known?.picture,
+        token, kind: 'riot', key: `r:${puuid}`,
+        label: known && known.label !== fallbackLabel && !known.label.startsWith('Riot ') ? known.label : fallbackLabel,
+        detail: known?.detail && !known.detail.startsWith('cn:') ? known.detail : (isCn ? 'Valorant (CN)' : puuid.slice(0, 8)),
+        picture: known?.picture,
       });
     }
-    const named = known && (known.detail.includes('#') || (known.kind === 'riot' && !known.label.startsWith('Riot ')));
+    const named = known && (known.detail.includes('#') || (known.kind === 'riot' && !known.label.startsWith('Riot ') && known.label !== 'Valorant (CN)'));
     if (named || (account && account.riot.state !== 'linked')) return;
     api.getIdentity().then((id) => {
       if (api.getStoredToken() !== token || !id.game_name) return;
+      const isCn = Boolean(puuid?.startsWith('cn:'));
       const riotName = `${id.game_name}${id.tag_line ? `#${id.tag_line}` : ''}`;
       if (account) {
         saveAccount({
@@ -126,7 +131,10 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           detail: `${account.email} · ${riotName}`, picture: account.picture ?? undefined,
         });
       } else if (puuid) {
-        saveAccount({ token, kind: 'riot', key: `r:${puuid}`, label: riotName, detail: 'Riot login', picture: id.card_icon ?? undefined });
+        saveAccount({
+          token, kind: 'riot', key: `r:${puuid}`, label: riotName,
+          detail: isCn ? 'Valorant (CN)' : 'Riot login', picture: id.card_icon ?? undefined,
+        });
       }
     }).catch(() => {});
   }, [state]);

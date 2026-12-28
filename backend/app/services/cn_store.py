@@ -1,25 +1,40 @@
-"""China (Tencent / 掌上无畏契约) daily store client.
+"""China (Tencent / 掌上无畏契约) store client.
 
-Ports the daily shop flow used by Tencent's official Palm Valorant app
-(`app.mval.qq.com`):
+Ports the daily shop and account flows used by Tencent's official Palm
+Valorant app (`app.mval.qq.com`):
 
 1. Refresh client ticket (`ct`) and web ticket (`wt` -> `tid` cookie) via
    `POST /go/auth/refresh_client_ticket`.
 2. Request temporary client ticket via `POST /go/auth/get_client_tmp_ticket`.
 3. Refresh third-party `access_token` via `POST /go/auth/refresh_third_token`.
-4. Read bound role info via `POST /go/auth/bind_relation_list`.
-5. Fetch daily store offers via `POST /go/mlol_store/agame/user_store` and
-   extract the section with `key == "dailystore"`.
+4. Read bound role info via `POST /go/auth/bind_relation_list` and
+   `POST /go/account/get_main_role_raw`.
+5. Fetch store sections via `POST /go/mlol_store/agame/user_store` and
+   enrich offers through `asset_cache` so CN cards share the exact same
+   chromas, preview videos, backgrounds, tiers, and localization as
+   International accounts.
 """
 
+import asyncio
 import json
 import logging
+import re
 import time
 from dataclasses import dataclass
 
 import httpx
 
-from app.models.store import DailyStoreResponse, SkinOffer
+from app.models.profile import IdentityResponse, ProfileResponse
+from app.models.store import (
+    AccessoryOffer,
+    AccessoryStoreResponse,
+    BundleResponse,
+    DailyStoreResponse,
+    NightMarketOffer,
+    NightMarketResponse,
+    SkinOffer,
+)
+from app.services import asset_cache, storefront
 
 logger = logging.getLogger(__name__)
 
@@ -31,14 +46,29 @@ CN_USER_AGENT = (
     "(Linux; Android 16; wv) AppleWebKit/537.36"
 )
 
-# Tencent quality keys -> standard Valorant content tier name & hex color
+# Match standard Riot UUIDs if embedded in Tencent item IDs or image URLs.
+_UUID_RE = re.compile(
+    r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}", re.IGNORECASE
+)
+
+# Fallback Tencent quality keys -> standard Valorant content tier name & hex color
+# (matches valorant-api.com content tier names without " Edition" suffix).
 CN_QUALITY_MAP: dict[str, tuple[str, str]] = {
-    "blue": ("Select Edition", "5a9fe2"),
-    "green": ("Deluxe Edition", "009587"),
-    "purple": ("Premium Edition", "d1548d"),
-    "orange": ("Exclusive Edition", "f5955b"),
-    "yellow": ("Ultra Edition", "fad663"),
+    "blue": ("Select", "5a9fe2"),
+    "green": ("Deluxe", "009587"),
+    "purple": ("Premium", "d1548d"),
+    "orange": ("Exclusive", "f5955b"),
+    "yellow": ("Ultra", "fad663"),
 }
+
+# Short-lived per-player cache for raw `user_store` sections so /daily,
+# /accessories, /nightmarket, and /bundle share one upstream request.
+_STORE_CACHE_TTL = 60.0
+_store_cache: dict[str, tuple[float, list[dict]]] = {}
+
+# Lazily loaded Simplified Chinese skin name -> parent skin UUID map.
+_zh_cn_lock = asyncio.Lock()
+_zh_cn_name_to_uuid: dict[str, str] | None = None
 
 
 class CNAuthError(Exception):
@@ -157,7 +187,6 @@ async def _refresh_web_ticket(
         ).strip()
         return ct, False, detail
 
-    # Step 2: request temporary client ticket using the newly refreshed `ct`.
     await _api_post(
         client,
         "/go/auth/get_client_tmp_ticket",
@@ -193,16 +222,50 @@ async def _refresh_third_token(client: httpx.AsyncClient, cookies: dict[str, str
     return cookies.get("access_token", "")
 
 
+def _pick_nickname(obj: object) -> str:
+    """Search a Tencent role/bind dict for a usable player nickname."""
+    if not isinstance(obj, dict):
+        return ""
+    for key in ("nickName", "nick_name", "roleName", "role_name", "game_name", "display_name", "name"):
+        val = obj.get(key)
+        if isinstance(val, str) and val.strip():
+            return val.strip()
+    return ""
+
+
 async def _fetch_bind_nickname(client: httpx.AsyncClient) -> str:
-    """Fetch the primary bound Valorant CN nickname, if available."""
+    """Fetch the primary bound Valorant CN nickname via bind_relation_list or get_main_role_raw."""
     try:
         result = await _api_post(client, "/go/auth/bind_relation_list")
         if result.get("result") == 0:
-            bind_list = (result.get("data") or {}).get("list") or []
-            if bind_list and isinstance(bind_list[0], dict):
-                return str(bind_list[0].get("nickName") or "")
+            data = result.get("data") or {}
+            bind_list = data.get("list") or []
+            for entry in bind_list:
+                name = _pick_nickname(entry)
+                if name:
+                    return name
+            name = _pick_nickname(data)
+            if name:
+                return name
     except (httpx.HTTPError, ValueError):
         logger.warning("CN bind_relation_list failed", exc_info=True)
+
+    try:
+        result = await _api_post(client, "/go/account/get_main_role_raw")
+        if result.get("result") == 0:
+            data = result.get("data") or {}
+            for candidate in (
+                data.get("role_info"),
+                data.get("role"),
+                data.get("main_role"),
+                data,
+            ):
+                name = _pick_nickname(candidate)
+                if name:
+                    return name
+    except (httpx.HTTPError, ValueError):
+        logger.warning("CN get_main_role_raw failed", exc_info=True)
+
     return ""
 
 
@@ -234,17 +297,42 @@ async def authenticate_cn_cookies(cookie_input: str | dict[str, str]) -> CNAuthR
     )
 
 
-def _extract_dailystore(result: dict) -> tuple[list[dict], int]:
+def _section_seconds_remaining(section: dict, now: float) -> int:
+    """Extract remaining countdown seconds from a CN store section."""
+    for rel_key in ("remaining_seconds", "left_time", "duration_remaining_secs", "remain_time"):
+        val = section.get(rel_key)
+        if val is not None:
+            try:
+                return max(0, int(float(val)))
+            except (TypeError, ValueError):
+                pass
+    for ts_key in ("end_ts", "end_time", "expire_ts", "expire_time"):
+        val = section.get(ts_key)
+        if val is not None:
+            try:
+                ts = float(val)
+                if ts > 1e12:  # milliseconds -> seconds
+                    ts /= 1000.0
+                if ts > 0:
+                    return max(0, int(ts - now))
+            except (TypeError, ValueError):
+                pass
+    return 0
+
+
+def _extract_sections(result: dict) -> list[dict]:
     if result.get("result") != 0:
         msg = str(result.get("msg") or result.get("err_msg") or "user_store failed")
         raise CNStoreError(msg)
-
     sections = result.get("data") or []
     if not isinstance(sections, list):
         raise CNStoreError("Unexpected user_store response format")
+    return [s for s in sections if isinstance(s, dict)]
 
-    for section in sections:
-        if isinstance(section, dict) and section.get("key") == "dailystore":
+
+def _extract_dailystore(result: dict) -> tuple[list[dict], int]:
+    for section in _extract_sections(result):
+        if section.get("key") == "dailystore":
             items = section.get("list") or []
             try:
                 end_ts = int(section.get("end_ts") or 0)
@@ -254,11 +342,16 @@ def _extract_dailystore(result: dict) -> tuple[list[dict], int]:
     return [], 0
 
 
-async def fetch_daily_store(cookies: dict[str, str]) -> tuple[list[dict], int, dict[str, str]]:
-    """Fetch raw CN daily store items, refreshing expired tickets once if needed.
+async def fetch_store_sections(
+    cookies: dict[str, str], cache_key: str = ""
+) -> tuple[list[dict], dict[str, str]]:
+    """Fetch all `user_store` sections (cached briefly per player)."""
+    now = time.monotonic()
+    if cache_key:
+        cached = _store_cache.get(cache_key)
+        if cached and now < cached[0]:
+            return cached[1], dict(cookies)
 
-    Returns `(items, end_ts, updated_cookies)`.
-    """
     current_cookies = dict(cookies)
     async with _build_client(current_cookies) as client:
         result = await _api_post(
@@ -288,8 +381,30 @@ async def fetch_daily_store(cookies: dict[str, str]) -> tuple[list[dict], int, d
         else:
             current_cookies = _export_cookies(client, current_cookies, current_cookies.get("ct", ""))
 
-    items, end_ts = _extract_dailystore(result)
-    return items, end_ts, current_cookies
+    sections = _extract_sections(result)
+    if cache_key and sections:
+        _store_cache[cache_key] = (now + _STORE_CACHE_TTL, sections)
+        if len(_store_cache) > 256:
+            oldest = next(iter(_store_cache))
+            _store_cache.pop(oldest, None)
+    return sections, current_cookies
+
+
+async def fetch_daily_store(cookies: dict[str, str]) -> tuple[list[dict], int, dict[str, str]]:
+    """Fetch raw CN daily store items, refreshing expired tickets once if needed.
+
+    Returns `(items, end_ts, updated_cookies)`.
+    """
+    sections, updated_cookies = await fetch_store_sections(cookies)
+    for section in sections:
+        if section.get("key") == "dailystore":
+            items = section.get("list") or []
+            try:
+                end_ts = int(section.get("end_ts") or 0)
+            except (TypeError, ValueError):
+                end_ts = 0
+            return list(items), end_ts, updated_cookies
+    return [], 0, updated_cookies
 
 
 def _parse_price(raw_price: object) -> int:
@@ -299,38 +414,258 @@ def _parse_price(raw_price: object) -> int:
         return 0
 
 
-def to_daily_store_response(
+def _norm_name(name: str) -> str:
+    return re.sub(r"\s+", "", name).lower()
+
+
+async def _ensure_zh_cn_index() -> dict[str, str]:
+    global _zh_cn_name_to_uuid
+    if _zh_cn_name_to_uuid is not None:
+        return _zh_cn_name_to_uuid
+    async with _zh_cn_lock:
+        if _zh_cn_name_to_uuid is not None:
+            return _zh_cn_name_to_uuid
+        mapping: dict[str, str] = {}
+        try:
+            async with httpx.AsyncClient(timeout=20.0) as client:
+                resp = await client.get(f"{asset_cache.BASE_URL}/weapons/skins?language=zh-CN")
+                resp.raise_for_status()
+                for skin in resp.json().get("data", []):
+                    uid = str(skin.get("uuid") or "").lower()
+                    name = _norm_name(str(skin.get("displayName") or ""))
+                    if uid and name:
+                        mapping[name] = uid
+        except (httpx.HTTPError, ValueError):
+            logger.warning("Could not load zh-CN skin index from valorant-api.com", exc_info=True)
+        _zh_cn_name_to_uuid = mapping
+        return mapping
+
+
+def _candidate_uuids(item: dict) -> list[str]:
+    """Collect any UUIDs embedded in a CN store item's ID or image URL fields."""
+    found: list[str] = []
+    for key in ("goods_id", "item_id", "skin_id", "level_id", "asset_id", "uuid", "id"):
+        val = item.get(key)
+        if isinstance(val, str):
+            for match in _UUID_RE.findall(val):
+                lower = match.lower()
+                if lower not in found:
+                    found.append(lower)
+    for key in ("goods_pic", "bg_image"):
+        val = item.get(key)
+        if isinstance(val, str):
+            for match in _UUID_RE.findall(val):
+                lower = match.lower()
+                if lower not in found:
+                    found.append(lower)
+    return found
+
+
+async def _resolve_cn_skin(item: dict, idx: int) -> SkinOffer:
+    """Resolve a raw CN store item into a full `SkinOffer` enriched via `asset_cache`."""
+    raw_name = str(item.get("goods_name") or "Unknown Skin")
+    goods_pic = str(item.get("goods_pic") or "")
+    bg_image = str(item.get("bg_image") or "")
+    cost = _parse_price(item.get("rmb_price") or item.get("price") or item.get("cost"))
+    quality = str(item.get("quality") or "").lower()
+
+    uuids = _candidate_uuids(item)
+    skin: dict | None = None
+    matched_uuid = ""
+
+    # 1. Direct UUID match against asset_cache
+    for uid in uuids:
+        skin = await asset_cache.get_skin_ensured(uid)
+        if skin:
+            matched_uuid = uid
+            break
+
+    # 2. Fallback: match by Simplified Chinese skin name from valorant-api.com
+    if not skin and raw_name:
+        zh_index = await _ensure_zh_cn_index()
+        uid = zh_index.get(_norm_name(raw_name))
+        if uid:
+            skin = await asset_cache.get_skin_ensured(uid)
+            if skin:
+                matched_uuid = uid
+
+    if skin:
+        tier_uuid = skin.get("contentTierUuid", "")
+        tier = asset_cache.get_content_tier(tier_uuid)
+        tier_name = tier["name"] if tier else CN_QUALITY_MAP.get(quality, ("Unknown", ""))[0]
+        tier_color = tier["highlight_color"] if tier else CN_QUALITY_MAP.get(quality, ("Unknown", ""))[1]
+        return SkinOffer(
+            uuid=skin["uuid"],
+            name=skin.get("displayName") or raw_name,
+            display_icon=skin.get("displayIcon") or goods_pic,
+            alt_icons=skin.get("altIcons", []),
+            chromas=storefront._build_chromas(skin),
+            content_tier_uuid=tier_uuid,
+            content_tier_name=tier_name,
+            content_tier_color=tier_color,
+            cost=cost,
+            levels=storefront._build_levels(skin, matched_uuid, *uuids),
+            background=asset_cache.get_skin_background(skin) or bg_image,
+        )
+
+    # Fallback when skin cannot be matched in asset_cache
+    tier_name, tier_color = CN_QUALITY_MAP.get(quality, ("Unknown", ""))
+    item_id = str(
+        item.get("goods_id")
+        or item.get("item_id")
+        or item.get("id")
+        or item.get("uuid")
+        or f"cn:{idx}:{raw_name}"
+    )
+    return SkinOffer(
+        uuid=item_id,
+        name=raw_name,
+        display_icon=goods_pic,
+        content_tier_uuid=quality,
+        content_tier_name=tier_name,
+        content_tier_color=tier_color,
+        cost=cost,
+        background=bg_image,
+    )
+
+
+async def to_daily_store_response(
     items: list[dict], end_ts: int, now: float | None = None
 ) -> DailyStoreResponse:
     """Convert raw 掌上无畏契约 `dailystore` items into `DailyStoreResponse`."""
     current_time = time.time() if now is None else now
-    seconds_remaining = max(0, int(end_ts - current_time)) if end_ts > 0 else 0
+    seconds_remaining = _section_seconds_remaining({"end_ts": end_ts}, current_time) if end_ts else 0
 
     offers: list[SkinOffer] = []
     for idx, item in enumerate(items):
-        if not isinstance(item, dict):
-            continue
-        name = str(item.get("goods_name") or "Unknown Skin")
-        quality = str(item.get("quality") or "").lower()
-        tier_name, tier_color = CN_QUALITY_MAP.get(quality, ("Unknown", ""))
-        item_id = str(
-            item.get("goods_id")
-            or item.get("item_id")
-            or item.get("id")
-            or item.get("uuid")
-            or f"cn:{idx}:{name}"
-        )
-        offers.append(
-            SkinOffer(
-                uuid=item_id,
-                name=name,
-                display_icon=str(item.get("goods_pic") or ""),
-                content_tier_uuid=quality,
-                content_tier_name=tier_name,
-                content_tier_color=tier_color,
-                cost=_parse_price(item.get("rmb_price")),
-                background=str(item.get("bg_image") or ""),
-            )
-        )
+        if isinstance(item, dict):
+            offers.append(await _resolve_cn_skin(item, idx))
 
     return DailyStoreResponse(offers=offers, seconds_remaining=seconds_remaining)
+
+
+def _guess_accessory_type(item: dict) -> str:
+    raw = str(item.get("goods_type") or item.get("item_type") or item.get("type") or "").lower()
+    if any(k in raw for k in ("spray", "喷漆")):
+        return "spray"
+    if any(k in raw for k in ("buddy", "charm", "挂坠")):
+        return "buddy"
+    if any(k in raw for k in ("card", "卡面")):
+        return "card"
+    if any(k in raw for k in ("title", "称号")):
+        return "title"
+    return "other"
+
+
+async def sections_to_accessories(
+    sections: list[dict], now: float | None = None
+) -> AccessoryStoreResponse:
+    """Parse CN accessory store section (sprays, buddies, cards, titles) if present."""
+    current_time = time.time() if now is None else now
+    for section in sections:
+        key = str(section.get("key") or "").lower()
+        if any(k in key for k in ("accessory", "kcstore", "kingdom", "ornament")):
+            offers: list[AccessoryOffer] = []
+            for idx, item in enumerate(section.get("list") or []):
+                if not isinstance(item, dict):
+                    continue
+                uid = str(
+                    item.get("goods_id")
+                    or item.get("item_id")
+                    or item.get("id")
+                    or item.get("uuid")
+                    or f"cn-acc:{idx}"
+                )
+                offers.append(
+                    AccessoryOffer(
+                        uuid=uid,
+                        item_type=_guess_accessory_type(item),
+                        name=str(item.get("goods_name") or item.get("name") or "Unknown"),
+                        display_icon=str(item.get("goods_pic") or item.get("icon") or ""),
+                        cost=_parse_price(item.get("kc_price") or item.get("rmb_price") or item.get("price")),
+                    )
+                )
+            return AccessoryStoreResponse(
+                offers=offers,
+                seconds_remaining=_section_seconds_remaining(section, current_time),
+            )
+    return AccessoryStoreResponse(offers=[], seconds_remaining=0)
+
+
+async def sections_to_night_market(
+    sections: list[dict], now: float | None = None
+) -> NightMarketResponse:
+    """Parse CN Night Market section if open."""
+    current_time = time.time() if now is None else now
+    for section in sections:
+        key = str(section.get("key") or "").lower()
+        if any(k in key for k in ("nightmarket", "bonusstore", "night_market")):
+            offers: list[NightMarketOffer] = []
+            for idx, item in enumerate(section.get("list") or []):
+                if not isinstance(item, dict):
+                    continue
+                base = await _resolve_cn_skin(item, idx)
+                discounted = _parse_price(
+                    item.get("discount_price") or item.get("sale_price") or base.cost
+                )
+                pct = _parse_price(item.get("discount_percent") or item.get("discount") or 0)
+                offers.append(
+                    NightMarketOffer(
+                        **base.model_dump(),
+                        discounted_cost=discounted,
+                        discount_percent=pct,
+                    )
+                )
+            return NightMarketResponse(
+                offers=offers,
+                seconds_remaining=_section_seconds_remaining(section, current_time) if offers else 0,
+            )
+    return NightMarketResponse(offers=[], seconds_remaining=0)
+
+
+async def get_cn_identity(cookies: dict[str, str], cached_nickname: str | None = None) -> IdentityResponse:
+    """Return CN player identity (nickname + CN tag) without calling Riot."""
+    name = (cached_nickname or "").strip()
+    if not name and cookies:
+        async with _build_client(cookies) as client:
+            name = await _fetch_bind_nickname(client)
+    if not name:
+        name = cookies.get("userId") or "CN Player"
+    return IdentityResponse(game_name=name, tag_line="CN")
+
+
+async def get_cn_profile(
+    cookies: dict[str, str], puuid: str, cached_nickname: str | None = None
+) -> ProfileResponse:
+    """Return a clean CN ProfileResponse using available Tencent role data."""
+    identity = await get_cn_identity(cookies, cached_nickname)
+    level: int | None = None
+    try:
+        async with _build_client(cookies) as client:
+            result = await _api_post(client, "/go/account/get_main_role_raw")
+            if result.get("result") == 0:
+                data = result.get("data") or {}
+                role = data.get("role_info") or data.get("role") or data
+                if isinstance(role, dict):
+                    raw_level = role.get("level") or role.get("account_level")
+                    if raw_level is not None:
+                        level = int(raw_level)
+    except (httpx.HTTPError, ValueError, TypeError):
+        logger.warning("CN profile role fetch failed", exc_info=True)
+
+    return ProfileResponse(
+        puuid=puuid,
+        game_name=identity.game_name,
+        tag_line=identity.tag_line,
+        level=level,
+        wallet=None,
+        agents=[],
+        matches=[],
+        has_more_matches=False,
+        unavailable=["wallet", "agents", "matches"],
+    )
+
+
+def get_public_bundle_fallback() -> BundleResponse:
+    """Reuse the last known featured bundle for CN accounts when no CN bundle section exists."""
+    return storefront.get_public_bundle()
