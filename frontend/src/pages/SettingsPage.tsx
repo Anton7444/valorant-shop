@@ -1,6 +1,6 @@
 import Wishlist from '../components/Wishlist';
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import * as api from '../api/client';
 import AppHeader from '../components/AppHeader';
@@ -187,6 +187,11 @@ export default function SettingsPage() {
   const { state, dispatch } = useAuth();
   const navigate = useNavigate();
   const account = state.account;
+  const location = useLocation();
+  const gameAccounts = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (location.hash === '#game-accounts') gameAccounts.current?.scrollIntoView();
+  }, [location, account?.email]);
   const metal = useMetalCards();
   const backgrounds = useSkinBackgrounds();
   const brightness = useBackgroundBrightness();
@@ -312,9 +317,11 @@ export default function SettingsPage() {
         </Section>
 
         {account && (
-          <Section title="Linked game accounts" note={String(account.links.length)}>
-            <GameAccounts key={account.email} account={account} />
-          </Section>
+          <div id="game-accounts" ref={gameAccounts} className="scroll-mt-32">
+            <Section title="Linked game accounts" note={String(account.links.length)}>
+              <GameAccounts key={account.email} account={account} />
+            </Section>
+          </div>
         )}
 
         <Section title="Wishlist">{account ? <Wishlist key={account.email} email={account.email} linked={riotState === "linked" && account.links[0]?.provider === "riot"} /> : <p className="text-sm text-text-secondary">Sign in with Google to save skins and accessories and manage email alerts.</p>}</Section>

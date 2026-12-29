@@ -404,3 +404,46 @@ button:not(:disabled):not(.no-press):active {
 .valshop-egg-active main [role='status'] {
   animation: none !important;
 }
+
+/* Account switcher lives in the top layer, independent of the sticky header. */
+html:has(.account-panel[open]) {
+  overflow: hidden;
+}
+
+.account-panel {
+  position: fixed;
+  inset: auto 0 0;
+  margin: 0 auto;
+  width: 100%;
+  max-width: 100%;
+  max-height: calc(100dvh - 1rem - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+  padding: 0 0 env(safe-area-inset-bottom);
+  border-radius: 1.25rem 1.25rem 0 0;
+  overflow: hidden;
+}
+
+.account-panel::backdrop {
+  background: rgb(3 8 15 / 65%);
+}
+
+.account-panel[open] {
+  animation: account-enter 160ms ease-out;
+}
+
+@keyframes account-enter {
+  from { opacity: 0; transform: translateY(1rem); }
+}
+
+@media (min-width: 40rem) {
+  .account-panel {
+    inset: var(--anchor-top) min(var(--anchor-right), calc(100vw - 23rem)) auto auto;
+    margin: 0;
+    width: 22rem;
+    max-height: calc(100dvh - var(--anchor-top) - 1rem);
+    padding: 0;
+    border-radius: 1rem;
+  }
+
+  .account-panel::backdrop { background: rgb(3 8 15 / 30%); }
+  .account-panel[open] { animation-name: slide-in; }
+}

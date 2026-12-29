@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useLanguage } from '../context/useLanguage';
 import { useAuth } from '../hooks/useAuth';
 import * as api from '../api/client';
 import type { Bundle, NightMarketOffer, SkinOffer, Wallet } from '../types';
@@ -11,7 +12,15 @@ import BundleCard from '../components/BundleCard';
 const STORE_SEEN_KEY = 'valshop:lastSeenStoreKey';
 const NIGHT_SEEN_KEY = 'valshop:lastSeenNightKey';
 
+const shopText = {
+  'en-US': { refresh: 'Store refreshes in', daily: 'Daily store', night: 'Night market', ends: 'Night market ends in', bundle: 'Featured bundle', retry: 'Retry' },
+  'zh-TW': { refresh: '商店更新倒數', daily: '每日商店', night: '夜市', ends: '夜市結束倒數', bundle: '精選組合包', retry: '重試' },
+  'zh-CN': { refresh: '商店刷新倒计时', daily: '每日商店', night: '夜市', ends: '夜市结束倒计时', bundle: '精选套装', retry: '重试' },
+};
+
 export default function ShopPage() {
+  const { language } = useLanguage();
+  const t = shopText[language];
   const { state, dispatch } = useAuth();
   const puuid = state.puuid ?? 'default';
   const navigate = useNavigate();
@@ -118,7 +127,7 @@ export default function ShopPage() {
       <AppHeader wallet={wallet} />
 
       {/* Main content */}
-      <main id="main" className="mx-auto max-w-6xl px-4 py-10">
+      <main id="main" className="mx-auto max-w-6xl px-4 py-6 sm:py-10">
         {loading ? (
           <LoadingSkeleton />
         ) : error ? (
@@ -131,15 +140,16 @@ export default function ShopPage() {
               onClick={refresh}
               className="rounded bg-accent-red px-4 py-2 text-sm font-semibold text-white transition-colors hover:brightness-110"
             >
-              Retry
+              {t.retry}
             </button>
           </div>
         ) : (
           <>
             {/* Countdown */}
             {secondsRemaining > 0 && (
-              <div className="mb-8 flex justify-center">
+              <div className="mb-5 flex justify-center sm:mb-8">
                 <CountdownTimer
+                  label={t.refresh}
                   secondsRemaining={secondsRemaining}
                   onExpire={refresh}
                 />
@@ -148,7 +158,7 @@ export default function ShopPage() {
 
             {/* Daily Store */}
             <section className="mb-12">
-              <SectionHeading>Daily store</SectionHeading>
+              <SectionHeading>{t.daily}</SectionHeading>
               <div className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${offers.length === 0 ? 'animate-pulse' : ''}`}>
                 {offers.length > 0
                   ? offers.map((skin, index) => (
@@ -161,12 +171,12 @@ export default function ShopPage() {
             {/* Night Market (only while it is open) */}
             {nightOffers.length > 0 && (
               <section className="mb-12">
-                <SectionHeading>Night market</SectionHeading>
+                <SectionHeading>{t.night}</SectionHeading>
                 <div className="mb-6 flex justify-center">
                   <CountdownTimer
                     secondsRemaining={nightSeconds}
                     onExpire={refresh}
-                    label="Night market ends in"
+                    label={t.ends}
                   />
                 </div>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -187,7 +197,7 @@ export default function ShopPage() {
             {/* Featured Bundle */}
             {bundles.length > 0 && (
               <section>
-                <SectionHeading>Featured bundle</SectionHeading>
+                <SectionHeading>{t.bundle}</SectionHeading>
                 <div className="space-y-4">
                   {bundles.map((bundle) => (
                     <BundleCard key={bundle.uuid} bundle={bundle} />
@@ -257,7 +267,7 @@ function LoadingSkeleton() {
   return (
     <div className="animate-pulse">
       {/* Countdown placeholder */}
-      <div className="mb-8 flex justify-center">
+      <div className="mb-5 flex justify-center sm:mb-8">
         <div className="h-7 w-72 rounded bg-bg-card" />
       </div>
 

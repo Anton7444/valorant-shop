@@ -9,19 +9,20 @@ import LanguageSwitch from './LanguageSwitch';
 import ScrollFade from './ScrollFade';
 import NavMore from './NavMore';
 import AccountSwitcher from './AccountSwitcher';
+import { headerText } from './headerText';
 import { useRovingArrows } from '../hooks/useRovingArrows';
 import { handleValshopClick } from '../utils/easterEgg';
 
 const NAV_ITEMS = [
-  { to: '/shop', label: 'Store' },
-  { to: '/accessories', label: 'Accessories' },
-  { to: '/inventory', label: 'Inventory' },
-  { to: '/profile', label: 'Profile' },
-  { to: '/battlepass', label: 'Battle Pass' },
-  { to: '/catalog', label: 'Catalog' },
-  { to: '/bundle', label: 'Bundles' },
-  { to: '/prices', label: 'VP Prices' },
-];
+  { to: '/shop', label: 'store' },
+  { to: '/accessories', label: 'accessories' },
+  { to: '/inventory', label: 'inventory' },
+  { to: '/profile', label: 'profile' },
+  { to: '/battlepass', label: 'pass' },
+  { to: '/catalog', label: 'catalog' },
+  { to: '/bundle', label: 'bundles' },
+  { to: '/prices', label: 'prices' },
+] as const;
 
 // Pages anyone can open without signing in.
 const PUBLIC_PATHS = ['/bundle', '/catalog', '/prices'];
@@ -37,12 +38,13 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
   const { state, dispatch } = useAuth();
   const navigate = useNavigate();
   const { language, setLanguage } = useLanguage();
+  const t = headerText[language];
   const { pathname } = useLocation();
   const loggedIn = state.sessionValid;
   const cn = state.puuid?.startsWith('cn:');
   const visibleItems = NAV_ITEMS.filter((item) =>
     loggedIn ? !(cn && item.to === '/battlepass') : PUBLIC_PATHS.includes(item.to),
-  );
+  ).map((item) => ({ ...item, label: t.pages[item.label] }));
   const primary = (path: string) => PRIMARY_PATHS.includes(path) || (cn && path === '/accessories');
   const navItems = loggedIn ? visibleItems.filter((item) => primary(item.to)) : visibleItems;
   const moreItems = loggedIn ? visibleItems.filter((item) => !primary(item.to)) : [];
@@ -81,7 +83,7 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [pathname, loggedIn, navRef]);
+  }, [pathname, loggedIn, navRef, language, cn]);
 
   async function handleLogout() {
     await api.logout().catch(() => {});
@@ -93,8 +95,8 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
     <header className="@container/header sticky top-0 z-40 border-b border-border/60 bg-bg-primary/80 backdrop-blur-md">
       {/* Sizes below follow the header's own width (container queries), not the window's:
           narrow headers drop the wallet and put the tabs on their own scrollable row. */}
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-5 gap-y-2 px-4 py-3 @max-[460px]/header:gap-x-3">
-        <h1 className="font-display text-lg tracking-wider text-text-primary @max-[460px]/header:text-base">
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-1.5 px-4 py-2 @max-[460px]/header:gap-x-1 @max-[460px]/header:px-2.5">
+        <h1 className="font-display text-lg tracking-wider text-text-primary @max-[460px]/header:text-base @max-[360px]/header:tracking-normal @max-[360px]/header:text-sm">
           <button
             type="button"
             onClick={handleValshopClick}
@@ -104,7 +106,7 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
           </button>
         </h1>
         <ScrollFade className="min-w-0 flex-1 [scrollbar-width:none] @max-[980px]/header:order-last @max-[980px]/header:basis-full [&::-webkit-scrollbar]:hidden">
-          <nav ref={navRef} aria-label="Main" className="relative flex w-max items-center gap-1">
+          <nav ref={navRef} aria-label="Main" className="relative flex w-max items-center gap-1 @max-[640px]/header:min-w-full @max-[640px]/header:gap-0">
             <span
               ref={indicatorRef}
               aria-hidden="true"
@@ -122,7 +124,7 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
                 key={item.to}
                 to={item.to}
                 className={({ isActive }) =>
-                  `font-display relative z-10 whitespace-nowrap rounded-sm px-2.5 py-1.5 text-xs uppercase tracking-widest transition-colors duration-300 ${
+                  `font-display relative z-10 whitespace-nowrap rounded-sm px-2.5 py-1.5 text-xs uppercase tracking-widest transition-colors duration-300 @max-[640px]/header:flex-auto @max-[640px]/header:text-center @max-[640px]/header:px-1 @max-[640px]/header:py-2.5 @max-[640px]/header:tracking-normal @max-[360px]/header:px-0.5 @max-[360px]/header:text-[11px] ${
                     isActive ? 'text-accent-red' : 'text-text-secondary hover:text-text-primary'
                   }`
                 }
@@ -130,13 +132,13 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
                 {item.label}
               </NavLink>
             ))}
-            {moreItems.length > 0 && <NavMore items={moreItems} />}
+            {moreItems.length > 0 && <NavMore items={moreItems} label={t.more} />}
           </nav>
         </ScrollFade>
 
-        <div className="ml-auto flex items-center gap-3 @max-[460px]/header:gap-1.5">
+        <div className="ml-auto flex items-center gap-2 @max-[460px]/header:gap-1">
           {wallet && (
-            <div className="@max-[1140px]/header:hidden">
+            <div className="@max-[1160px]/header:hidden">
               <WalletDisplay wallet={wallet} />
             </div>
           )}
@@ -150,22 +152,21 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
               { value: 'zh-CN', label: '简中' },
             ]}
           />
-          {loggedIn && <AccountSwitcher />}
+          {loggedIn && <AccountSwitcher onLogout={handleLogout} />}
           <NavLink
             to="/settings"
-            aria-label="Settings"
-            title="Settings"
+            aria-label={t.settings}
+            title={t.settings}
             className={({ isActive }) =>
-              `font-display rounded-sm border px-3 py-1.5 text-xs uppercase tracking-widest transition-all duration-200 active:scale-[0.97] @max-[460px]/header:px-2.5 @max-[460px]/header:py-1.5 ${
+              `grid size-10 shrink-0 place-items-center rounded-full border transition-colors max-sm:border-transparent ${
                 isActive
                   ? 'border-accent-red/60 text-accent-red'
                   : 'border-border text-text-secondary hover:border-accent-red hover:text-accent-red'
               }`
             }
           >
-            <span className="sr-only">Settings</span>
             <svg
-              className="block h-4 w-4"
+              className="block size-5"
               viewBox="0 0 24 24"
               fill="none"
               stroke="currentColor"
@@ -181,16 +182,16 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
           {loggedIn ? (
             <button
               onClick={handleLogout}
-              className="font-display rounded-sm border border-border px-3 py-1.5 text-xs uppercase tracking-widest text-text-secondary transition-all duration-200 hover:border-accent-red hover:text-accent-red active:scale-[0.97] @max-[460px]/header:px-2.5 @max-[460px]/header:py-1.5"
+              className="hidden sm:block font-display rounded-sm border border-border px-3 py-1.5 text-xs uppercase tracking-widest text-text-secondary transition-all duration-200 hover:border-accent-red hover:text-accent-red active:scale-[0.97] @max-[460px]/header:px-2.5 @max-[460px]/header:py-1.5"
             >
-              Logout
+              {t.logout}
             </button>
           ) : (
             <Link
               to="/"
               className="font-display rounded-sm border border-accent-red/60 px-3 py-1.5 text-xs uppercase tracking-widest text-accent-red transition-all duration-200 hover:bg-accent-red/10 active:scale-[0.97] @max-[460px]/header:px-2.5 @max-[460px]/header:py-1.5"
             >
-              Sign in
+              {t.login}
             </Link>
           )}
         </div>

@@ -3,11 +3,12 @@ import { createPortal } from 'react-dom';
 import { Link, useLocation } from 'react-router-dom';
 
 interface NavMoreProps {
+  label: string;
   items: { to: string; label: string }[];
 }
 
 /** "More" tab holding the secondary pages. The panel is portalled so the scrolling nav row cannot clip it. */
-export default function NavMore({ items }: NavMoreProps) {
+export default function NavMore({ items, label }: NavMoreProps) {
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState({ left: 0, top: 0 });
@@ -51,6 +52,9 @@ export default function NavMore({ items }: NavMoreProps) {
   useEffect(() => {
     if (!open) return;
     const close = () => setOpen(false);
+    function onScroll(event: Event) {
+      if (!panelRef.current?.contains(event.target as Node)) close();
+    }
     function onPointerDown(event: PointerEvent) {
       const target = event.target as Node;
       if (!panelRef.current?.contains(target) && !buttonRef.current?.contains(target)) close();
@@ -64,12 +68,12 @@ export default function NavMore({ items }: NavMoreProps) {
     document.addEventListener('pointerdown', onPointerDown);
     document.addEventListener('keydown', onKeyDown);
     window.addEventListener('resize', close);
-    window.addEventListener('scroll', close, true);
+    window.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('pointerdown', onPointerDown);
       document.removeEventListener('keydown', onKeyDown);
       window.removeEventListener('resize', close);
-      window.removeEventListener('scroll', close, true);
+      window.removeEventListener('scroll', onScroll, true);
     };
   }, [open]);
 
@@ -87,11 +91,11 @@ export default function NavMore({ items }: NavMoreProps) {
         }}
         onPointerEnter={hoverShow}
         onPointerLeave={hoverHide}
-        className={`font-display relative z-10 inline-flex items-center gap-1 whitespace-nowrap rounded-sm px-2.5 py-1.5 text-xs uppercase tracking-widest transition-colors duration-300 ${
+        className={`font-display relative z-10 inline-flex items-center gap-1 whitespace-nowrap rounded-sm px-2.5 py-1.5 text-xs uppercase tracking-widest transition-colors duration-300 @max-[640px]/header:flex-auto @max-[640px]/header:justify-center @max-[640px]/header:px-1 @max-[640px]/header:py-2.5 @max-[640px]/header:tracking-normal @max-[360px]/header:px-0.5 @max-[360px]/header:text-[11px] ${
           active || open ? 'text-accent-red' : 'text-text-secondary hover:text-text-primary'
         }`}
       >
-        More
+        {label}
         <svg
           className={`h-3 w-3 transition-transform ${open ? 'rotate-180' : ''}`}
           viewBox="0 0 12 12"
@@ -111,9 +115,9 @@ export default function NavMore({ items }: NavMoreProps) {
           <div
             ref={panelRef}
             role="menu"
-            aria-label="More pages"
-            className="fixed z-50 w-44 overflow-hidden rounded-md border border-border bg-bg-card py-1 shadow-xl shadow-black/40"
-            style={{ left: pos.left, top: pos.top }}
+            aria-label={label}
+            className="fixed z-50 w-44 overflow-y-auto overscroll-contain rounded-md border border-border bg-bg-card py-1 shadow-xl shadow-black/40"
+            style={{ left: `clamp(8px, ${pos.left}px, 100vw - 11rem - 8px)`, top: pos.top, maxHeight: `calc(100dvh - ${pos.top + 8}px)` }}
             onPointerEnter={hoverShow}
             onPointerLeave={hoverHide}
           >
@@ -123,7 +127,7 @@ export default function NavMore({ items }: NavMoreProps) {
                 to={item.to}
                 role="menuitem"
                 onClick={() => setOpen(false)}
-                className={`font-display block px-4 py-2 text-xs uppercase tracking-widest transition-colors hover:bg-bg-secondary hover:text-text-primary ${
+                className={`font-display block px-4 py-3 text-xs uppercase tracking-widest transition-colors hover:bg-bg-secondary hover:text-text-primary ${
                   item.to === pathname ? 'text-accent-red' : 'text-text-secondary'
                 }`}
               >

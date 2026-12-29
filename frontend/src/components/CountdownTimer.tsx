@@ -77,9 +77,9 @@ export default function CountdownTimer({ secondsRemaining, onExpire, label = 'St
         <circle cx="12" cy="12" r="10" />
         <polyline points="12 6 12 12 16 14" />
       </svg>
-      <span className="text-lg font-semibold tracking-wide">
+      <span className="text-center text-base font-semibold tracking-wide sm:text-lg">
         {label}{' '}
-        <span className="font-bold">
+        <span className="whitespace-nowrap font-bold tabular-nums">
           {days > 0 && `${days}d `}
           {hours}h {minutes.toString().padStart(2, '0')}m {seconds.toString().padStart(2, '0')}s
         </span>
