@@ -175,7 +175,28 @@ export interface TeamSummary {
   rounds_won: number | null;
 }
 
+export interface CNPlayer {
+  name: string;
+  team: string;
+  agent: string;
+  rank: string;
+  is_me: boolean;
+  kills: number | null;
+  deaths: number | null;
+  assists: number | null;
+  acs: number | null;
+  hs_pct: number | null;
+  head_hits: number | null;
+  body_hits: number | null;
+  leg_hits: number | null;
+  first_kills: number | null;
+  plants: number | null;
+  defuses: number | null;
+}
+
 export interface MatchSummary {
+  cn_page?: number | null;
+  acs?: number | null;
   match_id: string;
   map_uuid: string | null;
   rr_change?: number | null;

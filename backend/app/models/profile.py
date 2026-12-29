@@ -49,7 +49,28 @@ class TeamSummary(BaseModel):
     rounds_won: int | None = None
 
 
+class CNPlayer(BaseModel):
+    name: str
+    team: str
+    agent: str
+    rank: str
+    is_me: bool
+    kills: int | None
+    deaths: int | None
+    assists: int | None
+    acs: int | None
+    hs_pct: float | None
+    head_hits: int | None
+    body_hits: int | None
+    leg_hits: int | None
+    first_kills: int | None
+    plants: int | None
+    defuses: int | None
+
+
 class MatchSummary(BaseModel):
+    cn_page: int | None = None
+    acs: int | None = None
     match_id: str
     map_uuid: str | None = None
     rr_change: int | None = None

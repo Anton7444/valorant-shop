@@ -8,6 +8,7 @@ import type {
   BundleHistoryResponse,
   BundleResponse,
   CatalogResponse,
+  CNPlayer,
   DailyStoreResponse,
   InventoryResponse,
   MatchesResponse,
@@ -327,6 +328,10 @@ export function getIdentity(): Promise<IdentityResponse> {
 
 export function getBattlePass(): Promise<BattlePassResponse> {
   return request('/api/profile/battlepass');
+}
+
+export function getScoreboard(battle: string, page: number): Promise<CNPlayer[]> {
+  return request(`/api/profile/matches/scoreboard?battle=${encodeURIComponent(battle)}&page=${page}`);
 }
 
 export function getMatches(start: number): Promise<MatchesResponse> {

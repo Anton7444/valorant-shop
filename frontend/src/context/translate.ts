@@ -52,6 +52,8 @@ export function normalizeQueue(queue: string) {
   const compact = lower.replace(/[\s_-]+/g, '');
   const exact = modeKeys.get(lower) ?? modeKeys.get(compact);
   if (exact) return exact;
+  const cnSkirmish = /^斗牛(?:[：:]?经典|[：:]?(晋升赛))?(\d+v\d+)$/.exec(compact);
+  if (cnSkirmish) return `${cnSkirmish[1] ? 'Skirmish Ascension' : 'Skirmish'} ${cnSkirmish[2]}`;
   const skirmish = /^skirmish(ascension)?(\d+v\d+)$/.exec(compact);
   if (skirmish) return `${skirmish[1] ? 'Skirmish Ascension' : 'Skirmish'} ${skirmish[2]}`;
   return value;
@@ -83,6 +85,13 @@ function translator(locale: ShopLanguage) {
   }
 
   function rank(name: string) {
+    for (const tier of ['Unranked', 'Iron', 'Bronze', 'Silver', 'Gold', 'Platinum', 'Diamond', 'Ascendant', 'Immortal', 'Radiant']) {
+      const cn = messages[tier][1];
+      if (name.startsWith(cn)) {
+        const division = name.slice(cn.length).trim();
+        return [text(tier), division].filter(Boolean).join(locale === 'zh-CN' ? '' : ' ');
+      }
+    }
     if (locale === 'en-US') return name;
     return name.replace(/^[a-z]+/i, (word) => text(word.charAt(0).toUpperCase() + word.slice(1).toLowerCase()));
   }

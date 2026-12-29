@@ -74,7 +74,7 @@ export default function InventoryPage() {
       <main id="main" className="mx-auto max-w-6xl px-4 py-10">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">
-            {cn ? tr('PC skin showcase') : tr('My skins')} {!loading && !error && <span className="text-text-secondary">({skins.length})</span>}
+            {cn ? tr('Skins') : tr('My skins')} {!loading && !error && <span className="text-text-secondary">({skins.length})</span>}
           </h2>
           <SearchInput
             value={query}
@@ -84,7 +84,6 @@ export default function InventoryPage() {
           />
         </div>
 
-        {cn && <p className="mb-5 text-sm text-text-secondary">{tr('Only PC skins featured in the companion app are available here.')}</p>}
         {!loading && !error && totals?.value_vp != null && (
           <div className="mb-6 grid grid-cols-3 gap-3 rounded-lg border border-border bg-bg-card p-3 text-center sm:text-left">
             <div>

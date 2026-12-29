@@ -1,3 +1,6 @@
+import AgentPortrait from '../components/AgentPortrait';
+import CnMatchDetails from '../components/CnMatchDetails';
+import { matchAgent, matchMap } from '../utils/matchAssets';
 import { normalizeQueue } from '../context/translate';
 import { useText, type Translate } from '../context/useText';
 import RollingNumber from '../components/RollingNumber';
@@ -273,7 +276,7 @@ function RankChange({ rr, rank, after, compact = false }: { rr: number; rank?: s
   );
 }
 
-function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
+function MatchRow({ match, index, cn }: { match: MatchSummary; index: number; cn?: boolean }) {
   const tr = useText();
   const { localizedNames } = useLanguage();
   const artBrightness = useBackgroundBrightness();
@@ -283,10 +286,15 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
   const result = noRounds || (match.won === null && match.rounds_won === null) ? 'Match' : match.won === true ? 'Win' : match.won === false ? 'Loss' : 'Draw';
   const color =
     match.won === true ? 'var(--color-accent-teal)' : match.won === false ? 'var(--color-accent-red)' : 'var(--color-text-secondary)';
-  const agent = match.agent_uuid ? localizedName(match.agent_uuid, match.agent_name, localizedNames) : match.agent_name;
-  const mapName = match.map_uuid ? localizedName(match.map_uuid, match.map_name, localizedNames) : localizedName('', match.map_name, localizedNames);
+  const hero = cn ? matchAgent(match.agent_name, match.agent_uuid) : undefined;
+  const map = cn ? matchMap(match.map_name, match.map_uuid) : undefined;
+  const agent = hero?.names[tr.locale] ?? localizedName(match.agent_uuid ?? '', match.agent_name, localizedNames);
+  const mapName = map?.names[tr.locale] ?? localizedName(match.map_uuid ?? '', match.map_name, localizedNames);
+  const title = [mapName, agent].filter((s) => s && !/^(unknown|未知)$/i.test(s)).join(' · ');
   const rr = match.queue.toLowerCase() === 'competitive' ? match.rr_change : null;
-  const mapArt = match.map_uuid ? `https://media.valorant-api.com/maps/${match.map_uuid}/splash.png` : null;
+  const mapId = map?.uuid ?? match.map_uuid;
+  const mapArt = mapId ? `https://media.valorant-api.com/maps/${mapId}/splash.png` : null;
+  const expandable = cn || match.players.length > 0;
   const minutes = Math.round(match.length_secs / 60);
   const kd = match.deaths === 0 ? match.kills.toFixed(1) : (match.kills / match.deaths).toFixed(2);
   const [open, setOpen] = useState(false);
@@ -316,22 +324,18 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
       <button
         type="button"
         onClick={toggle}
-        disabled={!match.players.length}
-        aria-expanded={match.players.length ? open : undefined}
+        disabled={!expandable}
+        aria-expanded={expandable ? open : undefined}
         className="no-press relative isolate flex w-full items-center gap-2 overflow-hidden p-2.5 text-left sm:gap-4 sm:p-3"
       >
         {mapArt && (
           <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-            <img src={mapArt} loading="lazy" decoding="async" fetchPriority="low" alt="" className="h-full w-full object-cover" style={{ opacity: artBrightness / 100 }} onError={(event) => { event.currentTarget.hidden = true; }} />
+            <img src={cn ? api.thumb(mapArt) : mapArt} loading="lazy" decoding="async" fetchPriority="low" alt="" className="h-full w-full object-cover" style={{ opacity: artBrightness / 100 }} onError={(event) => { event.currentTarget.hidden = true; }} />
             <span className="absolute inset-0 bg-[linear-gradient(90deg,#0b1521eb_0%,#0b1521bc_28%,#0b152152_53%,#0b1521d9_78%,#0b1521f2_100%)] max-sm:bg-black/35" />
           </span>
         )}
         <div className="h-10 w-0.5 shrink-0 self-stretch rounded-full" style={{ backgroundColor: color }} />
-        {match.agent_icon ? (
-          <img src={match.agent_icon} alt={agent} loading="lazy" className="h-12 w-12 shrink-0 rounded-sm bg-black/35 object-cover" />
-        ) : (
-          <div className="h-12 w-12 shrink-0 rounded-sm bg-black/35" />
-        )}
+        <AgentPortrait name={agent} icon={match.agent_icon} uuid={hero?.uuid ?? match.agent_uuid} />
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-display text-sm uppercase tracking-widest" style={{ color }}>
@@ -344,8 +348,8 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
             )}
           </div>
           <div className="text-xs text-slate-200 sm:truncate">
-            <span className="block truncate sm:inline">{mapName}{agent && ` · ${agent}`}</span>
-            <span className="hidden sm:inline"> · </span>{tr.mode(match.queue)}
+            {title && <span className="block sm:inline">{title}<span className="hidden sm:inline"> · </span></span>}
+            {tr.mode(match.queue)}
           </div>
         </div>
         {/* Date and rank change share one fixed-width block: a match without a rank change has its date
@@ -370,7 +374,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
               </div>
             ))}
         </div>
-        <div className="w-24 shrink-0 text-right">
+        <div className="shrink-0 text-right sm:w-24">
           <div className="text-sm font-semibold text-text-primary">
             {match.kills} / {match.deaths} / {match.assists}
           </div>
@@ -382,7 +386,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
             </div>
           )}
         </div>
-        {match.players.length > 0 && <svg
+        {expandable && <svg
           className={`h-4 w-4 shrink-0 text-text-secondary transition-transform ${open ? 'rotate-180' : ''}`}
           viewBox="0 0 24 24"
           fill="none"
@@ -394,7 +398,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
           <path d="M6 9l6 6 6-6" />
         </svg>}
       </button>
-      {built && match.players.length > 0 && (
+      {built && expandable && (
         // 0fr -> 1fr animates the height without measuring it
         <div
           inert={!open}
@@ -403,7 +407,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
           }`}
         >
           <div className="min-h-0 overflow-hidden">
-            <Scoreboard match={match} />
+            {cn ? <CnMatchDetails match={match} /> : <Scoreboard match={match} />}
           </div>
         </div>
       )}
@@ -585,7 +589,6 @@ function CnStats({ matches }: { matches: MatchSummary[] }) {
   ];
   return (
     <div>
-      <p className="mb-2 text-xs text-text-secondary">{tr('{0} matches selected · Draws excluded from win rate', matches.length)}</p>
       <dl className="grid grid-cols-3 gap-2">
         {stats.map(([label, value]) => (
           <div key={label} className="rounded-lg border border-border bg-bg-card p-3">
@@ -798,7 +801,9 @@ export default function ProfilePage() {
             )}
 
             <section>
-              <SectionTitle hint={cn ? tr('Recent matches · VALORANT Companion') : tr('Click a match for the full scoreboard')}>{tr('Match history')}</SectionTitle>
+              <SectionTitle hint={cn ? undefined : tr('Click a match for the full scoreboard')}>
+                {cn ? tr('Recent matches') : tr('Match history')}
+              </SectionTitle>
               {unavailable.has('matches') ? (
                 cn ? (
                   <div className="space-y-2">
@@ -842,7 +847,7 @@ export default function ProfilePage() {
                   </div>
                   <ul key={[...queueFilter].sort().join(',')} className="space-y-3">
                     {visibleMatches.map((match, index) => (
-                      <MatchRow key={match.match_id} match={match} index={index} />
+                      <MatchRow key={match.match_id} match={match} index={index} cn={cn} />
                     ))}
                   </ul>
                   {canLoadMore && (

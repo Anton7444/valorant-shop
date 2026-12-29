@@ -49,3 +49,19 @@ test('game terminology, Tencent messages and substitution respect the locale', (
   assert.equal(en.qr('等待微信扫码'), 'Waiting for WeChat scan');
   assert.equal(tw('Preview {0}', 'Mode {1}'), '預覽 Mode {1}');
 });
+
+test('Tencent match cards localize PC agents, maps and skirmish queues', async () => {
+  const { matchAgent, matchMap } = await import('../src/utils/matchAssets.ts');
+  assert.equal(tw('Recent matches'), '近期戰績');
+  assert.equal(tw('Skins'), '造型');
+  assert.equal(tw.rank('铂金II'), '白金 II');
+  assert.equal(en.rank('黄金III'), 'Gold III');
+  assert.equal(tw.mode('斗牛2v2'), '火線交鋒 2v2');
+  assert.equal(en.mode('斗牛 2V2'), 'Skirmish 2v2');
+  assert.equal(matchAgent('贤者').uuid, '569fdd95-4d10-43ab-ca70-79becc718b46');
+  assert.equal(matchAgent('贤者').names['zh-TW'], '聖祈');
+  assert.equal(matchAgent('猎枭').names['en-US'], 'Sova');
+  assert.equal(matchMap('斗牛 3').names['zh-TW'], '火線交鋒C');
+  assert.equal(matchMap('斗牛2').names['en-US'], 'Skirmish B');
+  assert.equal(matchMap('Unknown'), undefined);
+});

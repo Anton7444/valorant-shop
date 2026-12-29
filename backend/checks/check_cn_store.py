@@ -94,6 +94,10 @@ def _fake_cn_transport(calls: list[tuple[str, dict, dict]], *, expire_first_stor
                         "battle_list": [
                             {
                                 "battle_id": "m-1",
+                                "match_id": "match-1",
+                                "hero_name": "贤者",
+                                "image_url": "https://example.org/agent.png",
+                                "score": "4900",
                                 "map_name": "亚海悬城",
                                 "game_mode": "竞技模式",
                                 "kda": "18/12/5",
@@ -105,6 +109,18 @@ def _fake_cn_transport(calls: list[tuple[str, dict, dict]], *, expire_first_stor
                     },
                 },
             )
+        if request.url.path == "/go/agame/career/record/scoreboard":
+            assert body["battle_id"] == "m-1" and body["match_id"] == "match-1"
+            assert body["scene"] == "scene-1" and request.url.params["game_zone"] == "agame"
+            return httpx.Response(200, json={"result": 0, "data": {"scoreboard": [
+                {
+                    "user_name": "Demo", "role_id": "role-1", "scene": "private",
+                    "used_agent": {"name": "贤者"}, "team": "Blue", "score_avg": "245",
+                    "kda": "18/12/5", "head_shots_rate": "27.14%", "first_kill_count": 0,
+                    "total_head_shots": "19", "total_body_shots": 46, "total_leg_shots": 5,
+                },
+                {"user_name": "Other", "team": "Red", "kill": 3, "death": 4, "assist": 0},
+            ]}})
         if request.url.path == "/go/mlol_store/agame/user_store":
             state["store_calls"] += 1
             if expire_first_store and state["store_calls"] == 1:
@@ -271,6 +287,23 @@ async def test_auth_and_daily_route() -> None:
             assert identity["game_name"] == user["game_name"]
             older = (await client.get("/api/profile/matches?start=20", headers=headers)).json()
             assert older["matches"][0]["match_id"] == "m-1" and calls[-1][1]["page_no"] == 2
+            summary = older["matches"][0]
+            assert summary["cn_page"] == 2 and summary["agent_icon"].endswith("/agent.png")
+            assert summary["acs"] == 245 and summary["score"] == 4900
+            assert not any(path.endswith("/scoreboard") for path, _, _ in calls)
+            board = "/api/profile/matches/scoreboard?page=2&battle="
+            assert (await client.get(board + "m-1")).status_code == 401
+            assert (await client.get(board + "other", headers=headers)).status_code == 502
+            assert not any(path.endswith("/scoreboard") for path, _, _ in calls)
+            detail = await client.get(board + "m-1", headers=headers)
+            assert detail.status_code == 200 and calls[-2][1]["page_no"] == 2
+            assert "scene" not in detail.text and "role_id" not in detail.text
+            me, other = detail.json()
+            assert me["is_me"] and me["agent"] == "贤者" and me["hs_pct"] == 27.14
+            assert (me["head_hits"], me["body_hits"], me["leg_hits"]) == (19, 46, 5)
+            assert me["first_kills"] == 0 and me["kills"] == 18 and me["acs"] == 245
+            assert not other["is_me"] and other["deaths"] == 4 and other["hs_pct"] is None
+            assert other["assists"] == 0 and other["team"] == "Red"
             with patch.object(cn_store, "_ensure_zh_cn_index", return_value={}):
                 inventory = (await client.get("/api/store/inventory", headers=headers)).json()
             assert len(inventory["skins"]) == 1

@@ -23,7 +23,13 @@ from dataclasses import dataclass
 
 import httpx
 
-from app.models.profile import IdentityResponse, MatchesResponse, MatchSummary, ProfileResponse
+from app.models.profile import (
+    CNPlayer,
+    IdentityResponse,
+    MatchesResponse,
+    MatchSummary,
+    ProfileResponse,
+)
 from app.models.store import (
     AccessoryOffer,
     AccessoryStoreResponse,
@@ -704,23 +710,27 @@ async def get_cn_identity(cookies: dict[str, str]) -> IdentityResponse:
                             card_icon=icon.strip() if isinstance(icon, str) else None)
 
 
-def _parse_cn_match(rec: dict, idx: int) -> MatchSummary:
-    kda_str = str(rec.get("kda") or "")
-    parts = kda_str.split("/")
-    kills = deaths = assists = 0
-    if len(parts) >= 3:
-        try:
-            kills, deaths, assists = int(parts[0]), int(parts[1]), int(parts[2])
-        except ValueError:
-            pass
+def _stat(value: object) -> int | None:
     try:
-        score = int(rec.get("score_avg") or rec.get("score") or 0)
-    except (TypeError, ValueError):
-        score = 0
+        n = int(float(str(value)))
+    except (TypeError, ValueError, OverflowError):
+        return None
+    return n if n >= 0 else None
+
+
+def _kda(rec: dict) -> tuple[int | None, int | None, int | None]:
+    parts = str(rec.get("kda") or "").split("/")
+    if len(parts) == 3:
+        return _stat(parts[0]), _stat(parts[1]), _stat(parts[2])
+    return _stat(rec.get("kill")), _stat(rec.get("death")), _stat(rec.get("assist"))
+
+
+def _parse_cn_match(rec: dict, idx: int) -> MatchSummary:
+    kills, deaths, assists = _kda(rec)
 
     # Map name: prefer used_map.name, fallback to content ("...|MapName") or map_name
     used_map = rec.get("used_map") if isinstance(rec.get("used_map"), dict) else {}
-    map_name = str(used_map.get("name") or rec.get("map_name") or rec.get("map") or "").strip()
+    map_name = str(used_map.get("name") or rec.get("map_name") or used_map.get("e_name") or rec.get("map") or "").strip()
     content = str(rec.get("content") or "")
     if not map_name and "|" in content:
         map_name = content.split("|")[-1].strip()
@@ -772,16 +782,13 @@ def _parse_cn_match(rec: dict, idx: int) -> MatchSummary:
     elif rounds_won is not None and rounds_lost is not None and rounds_won != rounds_lost:
         won = rounds_won > rounds_lost
 
-    used_hero = rec.get("used_hero") if isinstance(rec.get("used_hero"), dict) else {}
+    used_hero = rec.get("used_hero") or rec.get("used_agent")
+    if not isinstance(used_hero, dict):
+        used_hero = {}
     agent_name = str(used_hero.get("name") or rec.get("hero_name") or rec.get("agent_name") or "")
-    agent_icon = str(used_hero.get("icon") or rec.get("hero_icon") or rec.get("agent_icon") or "")
-
-    head_hits = 0
-    if rec.get("headshots") is not None:
-        try:
-            head_hits = int(rec["headshots"])
-        except (TypeError, ValueError):
-            head_hits = 0
+    agent_icon = str(
+        used_hero.get("icon") or rec.get("image_url") or rec.get("hero_icon") or rec.get("agent_icon") or ""
+    )
 
     return MatchSummary(
         match_id=str(
@@ -793,40 +800,36 @@ def _parse_cn_match(rec: dict, idx: int) -> MatchSummary:
         length_secs=length_secs,
         agent_name=agent_name,
         agent_icon=agent_icon,
-        kills=kills,
-        deaths=deaths,
-        assists=assists,
-        score=score,
-        head_hits=head_hits,
+        kills=kills or 0,
+        deaths=deaths or 0,
+        assists=assists or 0,
+        score=_stat(rec.get("score")) or 0,
+        acs=_stat(rec.get("score_avg")),
+        head_hits=_stat(rec.get("headshots")) or 0,
         won=won,
         rounds_won=rounds_won,
         rounds_lost=rounds_lost,
     )
 
 
-async def get_cn_matches(
-    cookies: dict[str, str], role: dict | None = None, page_no: int = 1, page_size: int = 20
-) -> MatchesResponse:
-    """A successful empty list is different from a failed or malformed response."""
-    if not cookies:
-        raise CNRoleError(CNRoleError.UNAVAILABLE)
-    async with _build_client(cookies) as client:
-        active_role = role if role is not None else await _fetch_main_role(client)
-        grid = active_role.get("game_role_id")
-        scene = active_role.get("scene")
-        if not grid or scene in (None, ""):
-            raise CNStoreError("Missing PC history parameters")
-        result = await _api_post(
-            client,
-            "/go/agame/career/record/list",
-            {
-                "game_role_id": str(grid),
-                "scene": scene,
-                "page_no": page_no,
-                "page_size": page_size,
-                "_t": int(time.time()),
-            },
-        )
+async def _cn_history_page(
+    client: httpx.AsyncClient, active_role: dict, page_no: int, page_size: int
+) -> tuple[list[dict], bool]:
+    grid = active_role.get("game_role_id")
+    scene = active_role.get("scene")
+    if not grid or scene in (None, ""):
+        raise CNStoreError("Missing PC history parameters")
+    result = await _api_post(
+        client,
+        "/go/agame/career/record/list",
+        {
+            "game_role_id": str(grid),
+            "scene": scene,
+            "page_no": page_no,
+            "page_size": page_size,
+            "_t": int(time.time()),
+        },
+    )
     data = result.get("data")
     if result.get("result") not in (0, "0") or not isinstance(data, dict):
         code = result.get("result")
@@ -838,8 +841,77 @@ async def get_cn_matches(
     records = data.get("battle_list", data.get("list"))
     if not isinstance(records, list) or not all(isinstance(r, dict) and r for r in records):
         raise CNStoreError("Unknown PC history format")
+    return records, bool(records and data.get("next_baton"))
+
+
+async def get_cn_matches(
+    cookies: dict[str, str], role: dict | None = None, page_no: int = 1, page_size: int = 20
+) -> MatchesResponse:
+    """A successful empty list is different from a failed or malformed response."""
+    if not cookies:
+        raise CNRoleError(CNRoleError.UNAVAILABLE)
+    async with _build_client(cookies) as client:
+        active_role = role if role is not None else await _fetch_main_role(client)
+        records, has_more = await _cn_history_page(client, active_role, page_no, page_size)
     matches = [_parse_cn_match(r, (page_no - 1) * page_size + i) for i, r in enumerate(records)]
-    return MatchesResponse(matches=matches, has_more=bool(matches and data.get("next_baton")))
+    for match, record in zip(matches, records, strict=True):
+        if record.get("battle_id") or record.get("match_id"):
+            match.cn_page = page_no
+    return MatchesResponse(matches=matches, has_more=has_more)
+
+
+def _cn_player(row: dict, role_id: str) -> CNPlayer:
+    agent = row.get("used_agent")
+    kills, deaths, assists = _kda(row)
+    try:
+        pct = float(str(row.get("head_shots_rate")).strip().rstrip("%"))
+        hs_pct = pct if 0 <= pct <= 100 else None
+    except ValueError:
+        hs_pct = None
+    return CNPlayer(
+        name=str(row.get("user_name") or ""),
+        team=str(row.get("team") or ""),
+        agent=str(agent.get("name") or agent.get("e_name") or "") if isinstance(agent, dict) else "",
+        rank=str(row.get("tier_name") or ""),
+        is_me=row.get("is_me") in (1, "1") or str(row.get("role_id")) == role_id,
+        kills=kills,
+        deaths=deaths,
+        assists=assists,
+        acs=_stat(row.get("score_avg")),
+        hs_pct=hs_pct,
+        head_hits=_stat(row.get("total_head_shots")),
+        body_hits=_stat(row.get("total_body_shots")),
+        leg_hits=_stat(row.get("total_leg_shots")),
+        first_kills=_stat(row.get("first_kill_count")),
+        plants=_stat(row.get("plant_count")),
+        defuses=_stat(row.get("defuse_count")),
+    )
+
+
+async def get_cn_scoreboard(cookies: dict[str, str], battle: str, page: int) -> list[CNPlayer]:
+    if not cookies:
+        raise CNRoleError(CNRoleError.UNAVAILABLE)
+    async with _build_client(cookies) as client:
+        role = await _fetch_main_role(client)
+        # Resolve both IDs from the active PC role. Never accept a client-supplied scene or role.
+        records, _ = await _cn_history_page(client, role, page, 20)
+        rec = next((r for r in records if str(r.get("battle_id") or r.get("match_id") or "") == battle), None)
+        if not rec:
+            raise CNStoreError("Match not in PC history")
+        result = await _api_post(client, "/go/agame/career/record/scoreboard", {
+            "battle_id": rec.get("battle_id") or rec["match_id"],
+            "match_id": rec.get("match_id") or rec["battle_id"],
+            "scene": role["scene"],
+            "_t": int(time.time()),
+        })
+    data = result.get("data")
+    rows = data.get("scoreboard") if isinstance(data, dict) else None
+    if result.get("result") not in (0, "0") or not isinstance(rows, list):
+        raise CNStoreError("PC scoreboard unavailable")
+    players = [_cn_player(row, str(role["game_role_id"])) for row in rows if isinstance(row, dict) and row]
+    if not players:
+        raise CNStoreError("Empty PC scoreboard")
+    return players
 
 
 async def get_cn_profile(cookies: dict[str, str], puuid: str) -> ProfileResponse:

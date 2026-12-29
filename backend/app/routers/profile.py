@@ -3,7 +3,7 @@ from fastapi import APIRouter, HTTPException, Query
 
 from app.accounts import accounts
 from app.models.battlepass import BattlePassResponse
-from app.models.profile import IdentityResponse, MatchesResponse, ProfileResponse
+from app.models.profile import CNPlayer, IdentityResponse, MatchesResponse, ProfileResponse
 from app.routers.store import StoreSession, _handle_riot_error
 from app.services import battlepass, cn_store, profile
 
@@ -55,6 +55,18 @@ async def get_matches(session: StoreSession, start: int = Query(0, ge=0, le=1000
         return await profile.get_matches(session, start)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
         raise _handle_riot_error(exc)
+
+
+@router.get("/matches/scoreboard", response_model=list[CNPlayer])
+async def get_scoreboard(
+    session: StoreSession, battle: str = Query(min_length=1, max_length=128), page: int = Query(1, ge=1, le=51)
+) -> list[CNPlayer]:
+    if session.shard != "cn":
+        raise HTTPException(404, "Scoreboard unavailable")
+    try:
+        return await cn_store.get_cn_scoreboard(session.cn_cookies or {}, battle, page)
+    except (cn_store.CNStoreError, httpx.HTTPError, ValueError) as exc:
+        raise HTTPException(502, "Scoreboard unavailable") from exc
 
 
 @router.get("/battlepass", response_model=BattlePassResponse)
