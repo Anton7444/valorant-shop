@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useEffect, useRef, useState } from 'react';
 import * as api from '../api/client';
 
@@ -74,6 +75,7 @@ export default function GoogleSignIn({
   busy?: boolean;
   disabled?: boolean;
 }) {
+  const tr = useText();
   const [clientId, setClientId] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -119,7 +121,7 @@ export default function GoogleSignIn({
 
   if (!clientId) return null;
   if (failed) {
-    return <p className="text-center text-xs text-text-secondary/70">Google sign-in could not be loaded.</p>;
+    return <p className="text-center text-xs text-text-secondary/70">{tr('Google sign-in could not be loaded.')}</p>;
   }
   return (
     <button
@@ -130,7 +132,7 @@ export default function GoogleSignIn({
       style={{ fontFamily: "'Oswald', sans-serif" }}
     >
       {busy ? <Spinner /> : <GoogleGlyph />}
-      CONTINUE WITH GOOGLE
+      {tr('CONTINUE WITH GOOGLE')}
     </button>
   );
 }

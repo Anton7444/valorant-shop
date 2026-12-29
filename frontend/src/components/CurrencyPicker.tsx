@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { hasRegionPrices } from '../utils/regionPrices';
 
@@ -18,6 +19,7 @@ function displayNames(locale: string): Intl.DisplayNames | null {
 
 /** Themed, searchable currency dropdown (the site's own list, not the browser's native select). */
 export default function CurrencyPicker({ code, options, onChange, className = '' }: CurrencyPickerProps) {
+  const tr = useText();
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
@@ -26,11 +28,12 @@ export default function CurrencyPicker({ code, options, onChange, className = ''
   const searchRef = useRef<HTMLInputElement>(null);
   const disabled = options.length <= 1;
 
-  // English and Traditional Chinese names, so "dollar", "twd" or "台幣" / "新台幣" all find it.
+  // English and both Chinese variants, so "dollar", "twd" or "台幣" / "新台幣" all find it.
   const names = useMemo(() => {
     const en = displayNames('en');
     const zh = displayNames('zh-TW');
-    return new Map(options.map((c) => [c, { en: en?.of(c) ?? '', zh: zh?.of(c) ?? '' }]));
+    const cn = displayNames('zh-CN');
+    return new Map(options.map((c) => [c, { en: en?.of(c) ?? '', zh: zh?.of(c) ?? '', cn: cn?.of(c) ?? '' }]));
   }, [options]);
 
   const filtered = useMemo(() => {
@@ -38,7 +41,7 @@ export default function CurrencyPicker({ code, options, onChange, className = ''
     if (!q) return options;
     return options.filter((c) => {
       const n = names.get(c);
-      return c.toLowerCase().includes(q) || n?.en.toLowerCase().includes(q) || n?.zh.includes(q) || (q === '台幣' && c === 'TWD');
+      return c.toLowerCase().includes(q) || n?.en.toLowerCase().includes(q) || n?.zh.includes(q) || n?.cn.includes(q) || (q === '台幣' && c === 'TWD');
     });
   }, [options, names, query]);
 
@@ -104,7 +107,7 @@ export default function CurrencyPicker({ code, options, onChange, className = ''
         type="button"
         aria-haspopup="listbox"
         aria-expanded={open}
-        aria-label={`Currency: ${code}`}
+        aria-label={tr('Currency: {0}', code)}
         disabled={disabled}
         onClick={() => (open ? setOpen(false) : openList())}
         onKeyDown={onButtonKeyDown}
@@ -138,16 +141,16 @@ export default function CurrencyPicker({ code, options, onChange, className = ''
                 setActive(0);
               }}
               onKeyDown={onSearchKeyDown}
-              placeholder="Search currency"
-              aria-label="Search currency"
+              placeholder={tr('Search currency')}
+              aria-label={tr('Search currency')}
               autoComplete="off"
               spellCheck={false}
               className="w-full rounded-sm border border-border bg-bg-secondary px-2 py-1 text-xs font-normal normal-case tracking-normal text-text-primary outline-none placeholder:text-text-secondary/50 focus:border-accent-red"
             />
           </div>
-          <ul ref={listRef} role="listbox" aria-label="Currency" className="max-h-56 overflow-y-auto py-1">
+          <ul ref={listRef} role="listbox" aria-label={tr('Currency')} className="max-h-56 overflow-y-auto py-1">
             {filtered.length === 0 && (
-              <li className="px-3 py-2 text-xs font-normal normal-case tracking-normal text-text-secondary">No match</li>
+              <li className="px-3 py-2 text-xs font-normal normal-case tracking-normal text-text-secondary">{tr('No match')}</li>
             )}
             {filtered.map((option, index) => (
               <li
@@ -163,10 +166,10 @@ export default function CurrencyPicker({ code, options, onChange, className = ''
                 <span className="min-w-0">
                   <span className="font-semibold tracking-widest">{option}</span>
                   {!hasRegionPrices(option) && (
-                    <span className="ml-1.5 text-[9px] font-normal uppercase tracking-wider text-text-secondary/60">est.</span>
+                    <span className="ml-1.5 text-[9px] font-normal uppercase tracking-wider text-text-secondary/60">{tr('est.')}</span>
                   )}
                   <span className="block truncate text-[10px] font-normal normal-case tracking-normal text-text-secondary/70">
-                    {names.get(option)?.en}
+                    {names.get(option)?.[tr.locale === 'en-US' ? 'en' : tr.locale === 'zh-TW' ? 'zh' : 'cn']}
                   </span>
                 </span>
                 {option === code && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-accent-red" aria-hidden="true" />}

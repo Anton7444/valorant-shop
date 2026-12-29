@@ -1,3 +1,5 @@
+import { normalizeQueue } from '../context/translate';
+import { useText, type Translate } from '../context/useText';
 import RollingNumber from '../components/RollingNumber';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -15,30 +17,6 @@ import { useRovingArrows } from '../hooks/useRovingArrows';
 import { ProfileSkeleton } from '../components/Skeletons';
 import { staggerStyle, trackPointer } from '../utils/spotlight';
 
-const QUEUE_LABELS: Record<string, string> = {
-  competitive: 'Competitive',
-  unrated: 'Unrated',
-  spikerush: 'Spike Rush',
-  deathmatch: 'Deathmatch',
-  ggteam: 'Escalation',
-  onefa: 'Replication',
-  swiftplay: 'Swiftplay',
-  hurm: 'Team Deathmatch',
-  premier: 'Premier',
-  abilitydraftarena: 'Ability Draft Arena',
-  snowball: 'Snowball Fight',
-  newmap: 'New Map',
-  custom: 'Custom',
-};
-
-// Custom games come back with an empty queue id.
-const normalizeQueue = (queue: string) => queue || 'custom';
-
-function queueLabel(queue: string): string {
-  const q = normalizeQueue(queue);
-  return QUEUE_LABELS[q] ?? q.charAt(0).toUpperCase() + q.slice(1);
-}
-
 function SectionTitle({ children, hint, index = 4 }: { children: React.ReactNode; hint?: string; index?: number }) {
   return (
     <div className="rise-in mb-4 flex items-baseline gap-3" style={staggerStyle(index)}>
@@ -49,7 +27,8 @@ function SectionTitle({ children, hint, index = 4 }: { children: React.ReactNode
 }
 
 function Unavailable({ what }: { what: string }) {
-  return <p className="py-6 text-sm text-text-secondary">{what} couldn&apos;t be loaded right now.</p>;
+  const tr = useText();
+  return <p className="py-6 text-sm text-text-secondary">{tr('{0} could not be loaded right now.', what)}</p>;
 }
 
 function CurrencyTile({
@@ -128,12 +107,13 @@ const COLUMNS: { key: string; label: string; render: (p: PlayerRow) => React.Rea
 ];
 
 // "TEAM_1" -> "Team 1"; names like "Red" / "Blue" are kept.
-function teamLabel(teamId: string): string {
+function teamLabel(teamId: string, tr: Translate): string {
   const numbered = /^team_?(\d+)$/i.exec(teamId);
-  return numbered ? `Team ${numbered[1]}` : teamId;
+  return numbered ? tr('Team {0}', numbered[1]) : tr(teamId);
 }
 
 function Scoreboard({ match }: { match: MatchSummary }) {
+  const tr = useText();
   const { localizedNames } = useLanguage();
   const rankIcons = useRankIcons();
   // Group players by team (a mode without teams is one group), best team first:
@@ -183,12 +163,12 @@ function Scoreboard({ match }: { match: MatchSummary }) {
               <tr className="text-[11px] uppercase tracking-wider text-text-secondary" style={{ backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)` }}>
                 <th className="px-3 py-2 text-left font-semibold" style={{ color }}>
                   {team
-                    ? `${groups.length > 2 ? `#${groupIndex + 1} · ` : ''}${teamLabel(team.team_id)}${team.rounds_won !== null && !noRounds ? ` · ${team.rounds_won}` : ''}`
-                    : 'Players'}
+                    ? `${groups.length > 2 ? `#${groupIndex + 1} · ` : ''}${teamLabel(team.team_id, tr)}${team.rounds_won !== null && !noRounds ? ` · ${team.rounds_won}` : ''}`
+                    : tr('Players')}
                 </th>
-                <th className="px-2 py-2 text-left font-semibold">Rank</th>
+                <th className="px-2 py-2 text-left font-semibold">{tr('Rank')}</th>
                 {COLUMNS.map((c) => (
-                  <th key={c.key} className="px-2 py-2 text-right font-semibold">
+                  <th key={c.key} title={tr(c.label)} aria-label={tr(c.label)} className="px-2 py-2 text-right font-semibold">
                     {c.label}
                   </th>
                 ))}
@@ -230,7 +210,7 @@ function Scoreboard({ match }: { match: MatchSummary }) {
                         </div>
                         <div className="min-w-0">
                           <div className="truncate text-text-primary">
-                            {player.game_name ?? <span className="text-text-secondary">Hidden</span>}
+                            {player.game_name ?? <span className="text-text-secondary">{tr('Hidden')}</span>}
                             {player.tag_line && <span className="ml-1 text-xs text-text-secondary">#{player.tag_line}</span>}
                           </div>
                           {player.agent_uuid && <div className="truncate text-[11px] text-text-secondary">{agent}</div>}
@@ -239,9 +219,9 @@ function Scoreboard({ match }: { match: MatchSummary }) {
                     </td>
                     <td className="whitespace-nowrap px-2 py-1.5 text-xs text-text-secondary">
                       {rankIcons[player.rank.toLowerCase()] ? (
-                        <img src={rankIcons[player.rank.toLowerCase()]} alt={player.rank} title={player.rank} className="h-8 w-8 object-contain" />
+                        <img src={rankIcons[player.rank.toLowerCase()]} alt={tr.rank(player.rank)} title={tr.rank(player.rank)} className="h-8 w-8 object-contain" />
                       ) : (
-                        player.rank
+                        tr.rank(player.rank)
                       )}
                     </td>
                     {COLUMNS.map((c) => (
@@ -263,6 +243,7 @@ function Scoreboard({ match }: { match: MatchSummary }) {
 /* Rank change of a ranked match: the rank badge in a ring that fills to the rating after the match,
    a green up / red down arrow on top and the points gained or lost. */
 function RankChange({ rr, rank, after, compact = false }: { rr: number; rank?: string | null; after?: number | null; compact?: boolean }) {
+  const tr = useText();
   const icons = useRankIcons();
   const icon = rank ? icons[rank.toLowerCase()] : undefined;
   const color = rr > 0 ? '#34d399' : rr < 0 ? '#fb7185' : '#cbd5e1';
@@ -270,7 +251,7 @@ function RankChange({ rr, rank, after, compact = false }: { rr: number; rank?: s
   const circumference = 2 * Math.PI * radius;
   const filled = after != null ? Math.min(1, Math.max(0, after / 100)) : 1;
   return (
-    <div className="flex shrink-0 items-center gap-1.5" title={rank ? `${rank}${after != null ? ` · ${after} RR` : ''}` : undefined}>
+    <div className="flex shrink-0 items-center gap-1.5" title={rank ? `${tr.rank(rank)}${after != null ? ` · ${after} RR` : ''}` : undefined}>
       <div className={`relative ${compact ? 'h-9 w-9' : 'h-12 w-12'}`}>
         <svg viewBox="0 0 48 48" className="h-full w-full -rotate-90" aria-hidden="true">
           <circle cx="24" cy="24" r={radius} fill="none" stroke="rgba(255,255,255,0.28)" strokeWidth="3" />
@@ -293,6 +274,7 @@ function RankChange({ rr, rank, after, compact = false }: { rr: number; rank?: s
 }
 
 function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
+  const tr = useText();
   const { localizedNames } = useLanguage();
   const artBrightness = useBackgroundBrightness();
   const me = match.players.find((p) => p.is_me);
@@ -302,7 +284,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
   const color =
     match.won === true ? 'var(--color-accent-teal)' : match.won === false ? 'var(--color-accent-red)' : 'var(--color-text-secondary)';
   const agent = match.agent_uuid ? localizedName(match.agent_uuid, match.agent_name, localizedNames) : match.agent_name;
-  const mapName = match.map_uuid ? localizedName(match.map_uuid, match.map_name, localizedNames) : match.map_name;
+  const mapName = match.map_uuid ? localizedName(match.map_uuid, match.map_name, localizedNames) : localizedName('', match.map_name, localizedNames);
   const rr = match.queue.toLowerCase() === 'competitive' ? match.rr_change : null;
   const mapArt = match.map_uuid ? `https://media.valorant-api.com/maps/${match.map_uuid}/splash.png` : null;
   const minutes = Math.round(match.length_secs / 60);
@@ -353,7 +335,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className="font-display text-sm uppercase tracking-widest" style={{ color }}>
-              {result}
+              {tr(result)}
             </span>
             {!noRounds && match.rounds_won !== null && match.rounds_lost !== null && (
               <span className="whitespace-nowrap text-sm font-semibold text-text-primary">
@@ -363,15 +345,15 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
           </div>
           <div className="text-xs text-slate-200 sm:truncate">
             <span className="block truncate sm:inline">{mapName}{agent && ` · ${agent}`}</span>
-            <span className="hidden sm:inline"> · </span>{queueLabel(match.queue)}
+            <span className="hidden sm:inline"> · </span>{tr.mode(match.queue)}
           </div>
         </div>
         {/* Date and rank change share one fixed-width block: a match without a rank change has its date
             moved over to the right, next to the stats, instead of leaving a gap */}
         <div className="hidden shrink-0 items-center justify-end gap-2 sm:flex md:w-[13.5rem]">
           <div className="hidden w-28 shrink-0 text-right text-xs text-slate-200 sm:block">
-            <div>{match.started_at > 0 && new Date(match.started_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
-            {minutes > 0 && <div>{minutes} min</div>}
+            <div>{match.started_at > 0 && new Date(match.started_at).toLocaleString(tr.locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+            {minutes > 0 && <div>{minutes} {tr('min')}</div>}
           </div>
           {rr != null && <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} />}
         </div>
@@ -436,10 +418,11 @@ const FIG_LEG = '84,284 124,322 106,412 94,502 94,540 60,540 68,503 76,410';
 const FIG_MIRROR = 'translate(262 0) scale(-1 1)';
 
 function BodyFigure({ zone }: { zone: 'head' | 'body' | 'legs' }) {
+  const tr = useText();
   const fill = (z: string) => (z === zone ? 'var(--color-accent-red)' : '#8a9096');
   return (
-    <svg viewBox="30 55 203 490" className="h-20 w-8 shrink-0" role="img" aria-label={zone}>
-      <title>{zone}</title>
+    <svg viewBox="30 55 203 490" className="h-20 w-8 shrink-0" role="img" aria-label={tr(zone)}>
+      <title>{tr(zone)}</title>
       <polygon points={FIG_HEAD} fill={fill('head')} />
       <g fill={fill('body')}>
         <polygon points={FIG_BODY} />
@@ -465,6 +448,7 @@ function PerformanceSection({
   roleLabel: (role: string) => string;
   language: string;
 }) {
+  const tr = useText();
   const weapons = useWeapons(language);
   const [showAllWeapons, setShowAllWeapons] = useState(false);
 
@@ -504,7 +488,7 @@ function PerformanceSection({
   if (matches.length === 0) return null;
   return (
     <section>
-      <SectionTitle hint={`From ${matches.length} loaded matches (follows the mode filter)`}>Performance</SectionTitle>
+      <SectionTitle hint={tr('From {0} loaded matches (follows the mode filter)', matches.length)}>{tr('Performance')}</SectionTitle>
 
       <div className="grid grid-cols-3 gap-3 rounded-lg border border-border bg-bg-card p-4">
         {([['head', hits.head], ['body', hits.body], ['legs', hits.leg]] as const).map(([zone, n]) => (
@@ -530,14 +514,14 @@ function PerformanceSection({
                     {r.icon && <img src={r.icon} alt={roleLabel(role)} title={roleLabel(role)} className="h-8 w-8 object-contain" />}
                     <span className="text-sm font-semibold text-text-primary">{roleLabel(role)}</span>
                     <span className="flex-1" />
-                    <span className="text-xs text-text-secondary">{r.games} games</span>
+                    <span className="text-xs text-text-secondary">{r.games} {tr('games')}</span>
                   </div>
                   <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-bg-secondary">
                     <div className="h-full rounded-full bg-accent-red" style={{ width: `${decided ? (100 * r.wins) / decided : 0}%` }} />
                   </div>
                   <dl className="mt-3 grid grid-cols-3 text-center">
-                    <div><dd className="font-semibold tabular-nums text-text-primary">{decided ? Math.round((100 * r.wins) / decided) : 0}%</dd><dt className="text-[11px] text-text-secondary">Win rate</dt></div>
-                    <div><dd className="font-semibold tabular-nums text-text-primary">{r.wins}-{r.losses}</dd><dt className="text-[11px] text-text-secondary">W-L</dt></div>
+                    <div><dd className="font-semibold tabular-nums text-text-primary">{decided ? Math.round((100 * r.wins) / decided) : 0}%</dd><dt className="text-[11px] text-text-secondary">{tr('Win rate')}</dt></div>
+                    <div><dd className="font-semibold tabular-nums text-text-primary">{r.wins}-{r.losses}</dd><dt className="text-[11px] text-text-secondary">{tr('W-L')}</dt></div>
                     <div><dd className="font-semibold tabular-nums text-text-primary">{((r.k + r.a) / (r.d || 1)).toFixed(2)}</dd><dt className="text-[11px] text-text-secondary">KDA</dt></div>
                   </dl>
                 </div>
@@ -548,7 +532,7 @@ function PerformanceSection({
 
       {weaponRows.length > 0 && (
         <div className="mt-4 rounded-lg border border-border bg-bg-card p-4">
-          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-text-secondary">Kills by weapon</h3>
+          <h3 className="mb-3 text-xs font-semibold uppercase tracking-wider text-text-secondary">{tr('Kills by weapon')}</h3>
           <ul className="space-y-2">
             {shownWeapons.map(([id, n]) => {
               const w = weapons[id];
@@ -558,14 +542,14 @@ function PerformanceSection({
                     {w?.icon ? (
                       <img src={w.icon} alt="" loading="lazy" className="max-h-8 max-w-[4.5rem] object-contain" />
                     ) : (
-                      <svg viewBox="0 0 24 24" className="h-6 w-6 text-text-secondary" fill="none" stroke="currentColor" strokeWidth="1.6" role="img" aria-label="Abilities">
+                      <svg viewBox="0 0 24 24" className="h-6 w-6 text-text-secondary" fill="none" stroke="currentColor" strokeWidth="1.6" role="img" aria-label={tr('Abilities')}>
                         <path d="M13 2 4 14h7l-1 8 9-12h-7z" strokeLinejoin="round" />
                       </svg>
                     )}
                   </div>
                   <div className="min-w-0 flex-1">
                     <div className="flex items-baseline justify-between gap-2 text-sm">
-                      <span className="truncate text-text-primary">{w?.name ?? 'Abilities'}</span>
+                      <span className="truncate text-text-primary">{w?.name ?? tr('Abilities')}</span>
                       <span className="font-semibold tabular-nums text-text-primary">{n}</span>
                     </div>
                     <div className="mt-1 h-1.5 overflow-hidden rounded-full bg-bg-secondary">
@@ -578,7 +562,7 @@ function PerformanceSection({
           </ul>
           {weaponRows.length > 5 && (
             <button type="button" onClick={() => setShowAllWeapons((v) => !v)} className="mt-3 w-full rounded-sm bg-bg-secondary py-2 text-xs text-text-secondary transition-colors hover:text-text-primary">
-              {showAllWeapons ? 'Show less' : 'All weapons'}
+              {showAllWeapons ? tr('Show less') : tr('All weapons')}
             </button>
           )}
         </div>
@@ -588,23 +572,24 @@ function PerformanceSection({
 }
 
 function CnStats({ matches }: { matches: MatchSummary[] }) {
+  const tr = useText();
   if (!matches.length) return null;
   const wins = matches.filter((m) => m.won === true).length;
   const losses = matches.filter((m) => m.won === false).length;
   const kills = matches.reduce((sum, m) => sum + m.kills, 0);
   const deaths = matches.reduce((sum, m) => sum + m.deaths, 0);
   const stats = [
-    ['戰績 · W / L', `${wins} / ${losses}`],
-    ['勝率 · Win rate', wins + losses ? `${Math.round(100 * wins / (wins + losses))}%` : '—'],
+    ['W-L', `${wins} / ${losses}`],
+    ['Win rate', wins + losses ? `${Math.round(100 * wins / (wins + losses))}%` : '—'],
     ['K/D', deaths ? (kills / deaths).toFixed(2) : '—'],
   ];
   return (
     <div>
-      <p className="mb-2 text-xs text-text-secondary">目前篩選的 {matches.length} 場 · 勝率僅計勝負場</p>
+      <p className="mb-2 text-xs text-text-secondary">{tr('{0} matches selected · Draws excluded from win rate', matches.length)}</p>
       <dl className="grid grid-cols-3 gap-2">
         {stats.map(([label, value]) => (
           <div key={label} className="rounded-lg border border-border bg-bg-card p-3">
-            <dt className="text-xs text-text-secondary">{label}</dt>
+            <dt className="text-xs text-text-secondary">{tr(label)}</dt>
             <dd className="mt-2 text-xl font-semibold tabular-nums text-text-primary">{value}</dd>
           </div>
         ))}
@@ -614,6 +599,7 @@ function CnStats({ matches }: { matches: MatchSummary[] }) {
 }
 
 export default function ProfilePage() {
+  const tr = useText();
   const { state, dispatch } = useAuth();
   const cn = state.puuid?.startsWith('cn:');
   const navigate = useNavigate();
@@ -698,7 +684,7 @@ export default function ProfilePage() {
         {loading ? (
           <ProfileSkeleton />
         ) : error || !profile ? (
-          <p className="py-20 text-center text-accent-red">{error ?? 'Failed to load profile'}</p>
+          <p className="py-20 text-center text-accent-red">{tr(error ?? 'Failed to load profile')}</p>
         ) : (
           <>
             <section>
@@ -710,36 +696,36 @@ export default function ProfilePage() {
                       {profile.tag_line && <span className="text-text-secondary">#{profile.tag_line}</span>}
                     </>
                   ) : (
-                    'Player'
+                    tr('Player')
                   )}
                 </h1>
                 <p className="mt-1 text-xs text-text-secondary">
-                  {profile.level !== null ? `Level ${profile.level} · ` : ''}
-                  {cn ? <span className="text-accent-teal">Tencent · CN {profile.rank && `· ${profile.rank}`}</span> :
+                  {profile.level !== null ? tr('Level {0} ·', profile.level) + ' ' : ''}
+                  {cn ? <span className="text-accent-teal">{tr('Tencent · CN')} {profile.rank && `· ${tr.rank(profile.rank)}`}</span> :
                     <span className="font-mono">{profile.puuid.slice(0, 8)}</span>}
                 </p>
               </div>
               {cn ? <CnStats matches={visibleMatches} /> : unavailable.has('wallet') || !profile.wallet ? (
-                <Unavailable what="Your balances" />
+                <Unavailable what={tr('Your balances')} />
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
-                  <CurrencyTile label="Valorant Points" value={profile.wallet.valorant_points} index={1} />
-                  <CurrencyTile label="Radianite" value={profile.wallet.radianite_points} accent="var(--color-accent-teal)" index={2} />
-                  <CurrencyTile label="Kingdom Credits" value={profile.wallet.kingdom_credits} accent="#e8c15a" index={3} />
+                  <CurrencyTile label={tr('Valorant Points')} value={profile.wallet.valorant_points} index={1} />
+                  <CurrencyTile label={tr('Radianite')} value={profile.wallet.radianite_points} accent="var(--color-accent-teal)" index={2} />
+                  <CurrencyTile label={tr('Kingdom Credits')} value={profile.wallet.kingdom_credits} accent="#e8c15a" index={3} />
                 </div>
               )}
             </section>
 
             {!cn && <section>
-              <SectionTitle hint={profile.agents.length ? `${ownedCount} / ${profile.agents.length} unlocked` : undefined}>
-                Agents
+              <SectionTitle hint={profile.agents.length ? tr('{0} / {1} unlocked', ownedCount, profile.agents.length) : undefined}>
+                {tr('Agents')}
               </SectionTitle>
               {unavailable.has('agents') ? (
-                <Unavailable what="Your agent roster" />
+                <Unavailable what={tr('Your agent roster')} />
               ) : (
                 <>
                 <div ref={roleRowRef} className="rise-in mb-4 flex flex-wrap items-center gap-2" style={staggerStyle(5)}>
-                  <span className="mr-1 text-[11px] uppercase tracking-widest text-text-secondary">Role</span>
+                  <span className="mr-1 text-[11px] uppercase tracking-widest text-text-secondary">{tr('Role')}</span>
                   {roles.map((role) => (
                     <Chip
                       key={role}
@@ -761,7 +747,7 @@ export default function ProfilePage() {
                       onClick={() => setRoleFilter(new Set())}
                       className="ml-2 text-xs text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
                     >
-                      Clear
+                      {tr('Clear')}
                     </button>
                   )}
                 </div>
@@ -775,7 +761,7 @@ export default function ProfilePage() {
                     return (
                       // The entrance animation drives opacity and filter on this element, so the
                       // locked (dimmed, grey) look lives on the inner card to be there from frame one.
-                      <div key={agent.uuid} title={agent.owned ? name : `${name} (locked)`} className="rise-in" style={staggerStyle(5 + agentIndex)}>
+                      <div key={agent.uuid} title={agent.owned ? name : tr('{0} (locked)', name)} className="rise-in" style={staggerStyle(5 + agentIndex)}>
                         <div
                           className={`overflow-hidden rounded-lg border border-border bg-bg-card text-center ${
                             agent.owned ? '' : 'opacity-35 grayscale'
@@ -797,16 +783,16 @@ export default function ProfilePage() {
             )}
 
             <section>
-              <SectionTitle hint={cn ? '掌瓦 · 近期戰績' : 'Click a match for the full scoreboard'}>Match history</SectionTitle>
+              <SectionTitle hint={cn ? tr('Recent matches · VALORANT Companion') : tr('Click a match for the full scoreboard')}>{tr('Match history')}</SectionTitle>
               {unavailable.has('matches') ? (
-                cn ? <p className="text-sm text-text-secondary">暫無可顯示的戰績，請確認掌瓦已綁定角色並允許查看戰績。</p> :
-                  <Unavailable what="Your match history" />
+                cn ? <p className="text-sm text-text-secondary">{tr('No matches available. Link your character and allow match history access in the companion app.')}</p> :
+                  <Unavailable what={tr('Your match history')} />
               ) : profile.matches.length === 0 ? (
-                <p className="py-6 text-sm text-text-secondary">No recent matches found.</p>
+                <p className="py-6 text-sm text-text-secondary">{tr('No recent matches found.')}</p>
               ) : (
                 <>
                   <div ref={modeRowRef} className="rise-in mb-4 flex flex-wrap items-center gap-2" style={staggerStyle(5)}>
-                    <span className="mr-1 text-[11px] uppercase tracking-widest text-text-secondary">Mode</span>
+                    <span className="mr-1 text-[11px] uppercase tracking-widest text-text-secondary">{tr('Mode')}</span>
                     {queues.map(([queue, count]) => (
                       <Chip
                         key={queue}
@@ -819,7 +805,7 @@ export default function ProfilePage() {
                           })
                         }
                       >
-                        {queueLabel(queue)} <span className="ml-1 opacity-60">{count}</span>
+                        {tr(queue)} <span className="ml-1 opacity-60">{count}</span>
                       </Chip>
                     ))}
                     {queueFilter.size > 0 && (
@@ -828,7 +814,7 @@ export default function ProfilePage() {
                         onClick={() => setQueueFilter(new Set())}
                         className="ml-2 text-xs text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
                       >
-                        Clear
+                        {tr('Clear')}
                       </button>
                     )}
                   </div>
@@ -845,9 +831,9 @@ export default function ProfilePage() {
                         disabled={loadingMore}
                         className="rounded-sm border border-border bg-bg-secondary px-5 py-2 text-xs font-semibold uppercase tracking-widest text-text-secondary transition-colors hover:border-accent-red hover:text-text-primary disabled:opacity-60"
                       >
-                        {loadingMore ? 'Loading...' : 'Load more matches'}
+                        {loadingMore ? tr('Loading...') : tr('Load more matches')}
                       </button>
-                      {moreError && <p className="mt-2 text-xs text-accent-red">{moreError}</p>}
+                      {moreError && <p className="mt-2 text-xs text-accent-red">{tr(moreError)}</p>}
                     </div>
                   )}
                 </>

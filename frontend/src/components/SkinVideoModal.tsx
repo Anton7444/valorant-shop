@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import LimitedBadge from './LimitedBadge';
 import { Link, useLocation } from 'react-router-dom';
 import { useBundleOfSkin } from '../hooks/useBundleOfSkin';
@@ -39,6 +40,7 @@ const COMPACT_WIDTH = 640;
 const COMPACT_ROW = 36;
 
 export default function SkinVideoModal({ levels, chromas = [], initialColor = 0, fallbackIcon, name, limited = false, skinUuid, originRect, onClose }: SkinVideoModalProps) {
+  const tr = useText();
   const bundleId = useBundleOfSkin(skinUuid);
   const { pathname } = useLocation();
   const { localizedNames, language } = useLanguage();
@@ -121,7 +123,7 @@ export default function SkinVideoModal({ levels, chromas = [], initialColor = 0,
   const opacityMs = isClosing ? CLOSE_FADE_MS : OPEN_MS;
 
   return createPortal(
-    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={`${name} preview`}>
+    <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={tr('{0} preview', name)}>
       <div
         className="absolute inset-0 bg-bg-primary/80 backdrop-blur-xl"
         style={{ opacity: backdropOpacity, transition: `opacity ${opacityMs}ms ease` }}
@@ -149,7 +151,7 @@ export default function SkinVideoModal({ levels, chromas = [], initialColor = 0,
           <button
             type="button"
             onClick={requestClose}
-            aria-label="Close preview"
+            aria-label={tr('Close preview')}
             className="absolute right-3 top-3 z-10 flex h-8 w-8 items-center justify-center rounded-full bg-bg-primary/70 text-text-primary transition-colors hover:bg-accent-red"
           >
             <svg className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
@@ -209,7 +211,7 @@ export default function SkinVideoModal({ levels, chromas = [], initialColor = 0,
                 onClick={onClose}
                 className="shrink-0 rounded-sm border border-border px-2 py-0.5 text-[11px] font-semibold text-text-secondary transition-colors hover:border-accent-red hover:text-text-primary"
               >
-                {language === 'en-US' ? 'Bundle ›' : language === 'zh-TW' ? '前往套裝 ›' : '前往套装 ›'}
+                {language === 'en-US' ? 'Bundle ›' : language === 'zh-TW' ? '前往組合包 ›' : '前往套装 ›'}
               </Link>
             )}
           </div>
@@ -221,7 +223,7 @@ export default function SkinVideoModal({ levels, chromas = [], initialColor = 0,
               }`}
             >
               {hasColors && (
-                <div role="group" aria-label="Colours" className="flex items-center gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div role="group" aria-label={tr('Colours')} className="flex items-center gap-1.5 overflow-x-auto px-1 py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {chromas.map((c, index) => {
                     const active = index === (chromaIndex === -1 ? 0 : chromaIndex);
                     return (
@@ -253,7 +255,7 @@ export default function SkinVideoModal({ levels, chromas = [], initialColor = 0,
               {hasColors && showThumbStrip && !compact && <span className="h-5 w-px shrink-0 bg-border" aria-hidden="true" />}
 
               {showThumbStrip && (
-                <div role="group" aria-label="Levels" className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                <div role="group" aria-label={tr('Levels')} className="flex items-center gap-2 overflow-x-auto [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                   {levels.map((level, index) => {
                     const active = index === selectedIndex;
                     // With a colour picked, only the top level can show it; the others go back to the default colour.
@@ -263,7 +265,7 @@ export default function SkinVideoModal({ levels, chromas = [], initialColor = 0,
                         key={level.uuid}
                         type="button"
                         aria-pressed={active}
-                        title={dim ? 'Shows the default colour' : undefined}
+                        title={dim ? tr('Shows the default colour') : undefined}
                         onClick={() => {
                           setSelectedIndex(index);
                           if (index !== finalLevel) setChromaIndex(-1);
@@ -274,7 +276,7 @@ export default function SkinVideoModal({ levels, chromas = [], initialColor = 0,
                             : `border-border bg-bg-card/50 text-text-secondary hover:border-text-secondary ${dim ? 'opacity-60' : ''}`
                         }`}
                       >
-                        LV.{level.level_number}
+                        {tr('LV.')}{level.level_number}
                       </button>
                     );
                   })}

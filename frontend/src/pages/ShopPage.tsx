@@ -1,6 +1,6 @@
+import { useText } from '../context/useText';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useLanguage } from '../context/useLanguage';
 import { useAuth } from '../hooks/useAuth';
 import * as api from '../api/client';
 import type { Bundle, NightMarketOffer, SkinOffer, Wallet } from '../types';
@@ -12,15 +12,8 @@ import BundleCard from '../components/BundleCard';
 const STORE_SEEN_KEY = 'valshop:lastSeenStoreKey';
 const NIGHT_SEEN_KEY = 'valshop:lastSeenNightKey';
 
-const shopText = {
-  'en-US': { refresh: 'Store refreshes in', daily: 'Daily store', night: 'Night market', ends: 'Night market ends in', bundle: 'Featured bundle', retry: 'Retry' },
-  'zh-TW': { refresh: '商店更新倒數', daily: '每日商店', night: '夜市', ends: '夜市結束倒數', bundle: '精選組合包', retry: '重試' },
-  'zh-CN': { refresh: '商店刷新倒计时', daily: '每日商店', night: '夜市', ends: '夜市结束倒计时', bundle: '精选套装', retry: '重试' },
-};
-
 export default function ShopPage() {
-  const { language } = useLanguage();
-  const t = shopText[language];
+  const tr = useText();
   const { state, dispatch } = useAuth();
   const puuid = state.puuid ?? 'default';
   const navigate = useNavigate();
@@ -123,7 +116,7 @@ export default function ShopPage() {
 
   return (
     <div className="min-h-dvh">
-      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-sm focus:bg-accent-red focus:px-3 focus:py-2 focus:text-sm focus:text-white">Skip to content</a>
+      <a href="#main" className="sr-only focus:not-sr-only focus:absolute focus:left-3 focus:top-3 focus:z-50 focus:rounded-sm focus:bg-accent-red focus:px-3 focus:py-2 focus:text-sm focus:text-white">{tr('Skip to content')}</a>
       <AppHeader wallet={wallet} />
 
       {/* Main content */}
@@ -132,15 +125,15 @@ export default function ShopPage() {
           <LoadingSkeleton />
         ) : error ? (
           <div className="flex flex-col items-center gap-4 py-20">
-            <p className="text-accent-red">{error}</p>
+            <p className="text-accent-red">{tr(error)}</p>
             {puuid.startsWith('cn:') && (
-              <button className="text-sm text-accent-teal underline" onClick={() => navigate(state.account ? '/settings' : '/?add=1')}>重新掃碼或切換帳號</button>
+              <button className="text-sm text-accent-teal underline" onClick={() => navigate(state.account ? '/settings' : '/?add=1')}>{tr('Scan again or switch accounts')}</button>
             )}
             <button
               onClick={refresh}
               className="rounded bg-accent-red px-4 py-2 text-sm font-semibold text-white transition-colors hover:brightness-110"
             >
-              {t.retry}
+              {tr('Retry')}
             </button>
           </div>
         ) : (
@@ -149,7 +142,7 @@ export default function ShopPage() {
             {secondsRemaining > 0 && (
               <div className="mb-5 flex justify-center sm:mb-8">
                 <CountdownTimer
-                  label={t.refresh}
+                  label={tr('Store refreshes in')}
                   secondsRemaining={secondsRemaining}
                   onExpire={refresh}
                 />
@@ -158,7 +151,7 @@ export default function ShopPage() {
 
             {/* Daily Store */}
             <section className="mb-12">
-              <SectionHeading>{t.daily}</SectionHeading>
+              <SectionHeading>{tr('Daily store')}</SectionHeading>
               <div className={`grid grid-cols-1 gap-4 md:grid-cols-2 ${offers.length === 0 ? 'animate-pulse' : ''}`}>
                 {offers.length > 0
                   ? offers.map((skin, index) => (
@@ -171,12 +164,12 @@ export default function ShopPage() {
             {/* Night Market (only while it is open) */}
             {nightOffers.length > 0 && (
               <section className="mb-12">
-                <SectionHeading>{t.night}</SectionHeading>
+                <SectionHeading>{tr('Night market')}</SectionHeading>
                 <div className="mb-6 flex justify-center">
                   <CountdownTimer
                     secondsRemaining={nightSeconds}
                     onExpire={refresh}
-                    label={t.ends}
+                    label={tr('Night market ends in')}
                   />
                 </div>
                 <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
@@ -197,7 +190,7 @@ export default function ShopPage() {
             {/* Featured Bundle */}
             {bundles.length > 0 && (
               <section>
-                <SectionHeading>{t.bundle}</SectionHeading>
+                <SectionHeading>{tr('Featured bundle')}</SectionHeading>
                 <div className="space-y-4">
                   {bundles.map((bundle) => (
                     <BundleCard key={bundle.uuid} bundle={bundle} />

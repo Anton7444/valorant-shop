@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import * as api from '../api/client';
@@ -11,6 +12,7 @@ const field = 'w-full rounded border border-border bg-bg-primary px-3 py-2 text-
 type Mode = GameLink['provider'] | null;
 
 export default function GameAccounts({ account }: { account: AccountInfo }) {
+  const tr = useText();
   const { dispatch } = useAuth();
   const [mode, setMode] = useState<Mode>(null);
   const [confirm, setConfirm] = useState('');
@@ -57,7 +59,7 @@ export default function GameAccounts({ account }: { account: AccountInfo }) {
 
   return (
     <div className="space-y-3 text-sm text-text-secondary">
-      <p>Switching here changes the active game account on every device signed in with Google.</p>
+      <p>{tr('Switching here changes the active game account on every device signed in with Google.')}</p>
       {account.links.map((game) => {
         const active = game.id === account.active_id;
         const expired = game.state === 'expired';
@@ -66,31 +68,31 @@ export default function GameAccounts({ account }: { account: AccountInfo }) {
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="min-w-0 flex-1 basis-36">
                 <div className="truncate font-semibold text-text-primary" title={gameName(game)}>{gameName(game)}</div>
-                <div className="mt-1 text-xs">{gameRegion(game)}
-                  {expired ? <span className="text-accent-red"> · Expired</span> :
-                    active && <span className="text-accent-teal"> · Active</span>}
+                <div className="mt-1 text-xs">{tr(gameRegion(game))}
+                  {expired ? <span className="text-accent-red"> {tr('· Expired')}</span> :
+                    active && <span className="text-accent-teal"> {tr('· Active')}</span>}
                 </div>
                 {!expired && game.expires_at && (
-                  <p className="mt-1 text-xs">Session ends {new Date(game.expires_at * 1000).toLocaleString()}</p>
+                  <p className="mt-1 text-xs">{tr('Session ends')} {new Date(game.expires_at * 1000).toLocaleString(tr.locale)}</p>
                 )}
               </div>
               <div className="flex flex-wrap gap-2">
                 {expired ? (
-                  <button disabled={busy} className={button} onClick={() => { show(game.provider); setLabel(game.label); }}>Reconnect</button>
+                  <button disabled={busy} className={button} onClick={() => { show(game.provider); setLabel(game.label); }}>{tr('Reconnect')}</button>
                 ) : active ? (
-                  <Link className={button} to="/shop">Open store</Link>
+                  <Link className={button} to="/shop">{tr('Open store')}</Link>
                 ) : (
-                  <button disabled={busy} className={button} onClick={() => void change(() => api.selectGame(game.id))}>Switch</button>
+                  <button disabled={busy} className={button} onClick={() => void change(() => api.selectGame(game.id))}>{tr('Switch')}</button>
                 )}
-                <button disabled={busy} className={button} onClick={() => { show(null); setConfirm(game.id); }}>Unlink</button>
+                <button disabled={busy} className={button} onClick={() => { show(null); setConfirm(game.id); }}>{tr('Unlink')}</button>
               </div>
             </div>
             {confirm === game.id && (
               <div className="mt-3 space-y-2 border-t border-border pt-3 text-xs">
-                <p>Remove {gameName(game)} and its stored login from Google on all devices?</p>
+                <p>{tr('Unlink {0} and remove its saved sign-in from your Google account on all devices?', gameName(game))}</p>
                 <div className="flex gap-2">
-                  <button className={button + ' text-accent-red'} disabled={busy} onClick={() => void change(() => api.unlinkGame(game.id))}>Confirm unlink</button>
-                  <button className={button} disabled={busy} onClick={() => setConfirm('')}>Cancel</button>
+                  <button className={button + ' text-accent-red'} disabled={busy} onClick={() => void change(() => api.unlinkGame(game.id))}>{tr('Confirm unlink')}</button>
+                  <button className={button} disabled={busy} onClick={() => setConfirm('')}>{tr('Cancel')}</button>
                 </div>
               </div>
             )}
@@ -99,31 +101,31 @@ export default function GameAccounts({ account }: { account: AccountInfo }) {
       })}
       <div className="flex flex-wrap gap-2">
         <button disabled={busy} className={button} aria-pressed={mode === 'riot'} onClick={() => show('riot')}>+ Riot</button>
-        <button disabled={busy} className={button} aria-pressed={mode === 'tencent'} onClick={() => show('tencent')}>+ Tencent · QQ / 微信</button>
+        <button disabled={busy} className={button} aria-pressed={mode === 'tencent'} onClick={() => show('tencent')}>{tr('+ Tencent · QQ / WeChat')}</button>
       </div>
-      {busy && <p role="status">Updating game accounts…</p>}
-      {error && <p role="alert" className="text-accent-red">{error}</p>}
+      {busy && <p role="status">{tr('Updating game accounts…')}</p>}
+      {error && <p role="alert" className="text-accent-red">{tr(error)}</p>}
       {mode && (
         <div className="space-y-3 rounded border border-border bg-bg-primary/40 p-3">
           <div className="flex items-center justify-between gap-3">
-            <strong className="text-text-primary">{mode === 'tencent' ? '綁定騰訊帳號' : 'Link Riot account with cookies'}</strong>
-            <button disabled={busy} onClick={() => show(null)} className="text-xs underline">Cancel</button>
+            <strong className="text-text-primary">{mode === 'tencent' ? tr('Link Tencent account') : tr('Link Riot account with cookies')}</strong>
+            <button disabled={busy} onClick={() => show(null)} className="text-xs underline">{tr('Cancel')}</button>
           </div>
-          <p className="text-xs leading-relaxed">The login is stored encrypted on this server. Linking selects it on all devices. Signing in again updates the same entry.</p>
-          <input className={field} aria-label="Display nickname" maxLength={48} placeholder="Optional nickname (display only)" value={label} onChange={(e) => setLabel(e.target.value)} />
-          <p className="text-xs">This nickname is only for your list. It cannot identify or sign in to a player account.</p>
+          <p className="text-xs leading-relaxed">{tr('The login is stored encrypted on this server. Linking selects it on all devices. Signing in again updates the same entry.')}</p>
+          <input className={field} aria-label={tr('Display nickname')} maxLength={48} placeholder={tr('Optional nickname (display only)')} value={label} onChange={(e) => setLabel(e.target.value)} />
+          <p className="text-xs">{tr('This nickname is only for your list. It cannot identify or sign in to a player account.')}</p>
           {mode === 'tencent' && (
             <>
-              <p className="text-xs">請使用要綁定的 QQ 或微信掃碼。確認後會在所有裝置切換到這個角色。</p>
+              <p className="text-xs">{tr('Scan with the QQ or WeChat account you want to link. Confirm to switch on all devices.')}</p>
               <CnQrLogin onSuccess={(token) => void linkScan(token)} onBack={() => show(null)} />
             </>
           )}
           {mode === 'riot' && (
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void change(() => api.linkRiot(cookies.trim(), label)); }}>
-              <p className="text-xs">Only verified Riot cookies can link an account. A localhost redirect signs you in temporarily on this device.</p>
-              <p className="text-xs">Use your own auth.riotgames.com cookies. They grant access to your account. Only use a server you trust.</p>
-              <textarea className={field} value={cookies} onChange={(e) => setCookies(e.target.value)} aria-label="Riot cookies" rows={3} spellCheck={false} autoComplete="off" placeholder="Paste exported Riot cookies" />
-              <button className={button} type="submit" disabled={busy || !cookies.trim()}>Link Riot account</button>
+              <p className="text-xs">{tr('Only verified Riot cookies can link an account. A localhost redirect signs you in temporarily on this device.')}</p>
+              <p className="text-xs">{tr('Use your own auth.riotgames.com cookies. They grant access to your account. Only use a server you trust.')}</p>
+              <textarea className={field} value={cookies} onChange={(e) => setCookies(e.target.value)} aria-label={tr('Riot cookies')} rows={3} spellCheck={false} autoComplete="off" placeholder={tr('Paste exported Riot cookies')} />
+              <button className={button} type="submit" disabled={busy || !cookies.trim()}>{tr('Link Riot account')}</button>
             </form>
           )}
         </div>

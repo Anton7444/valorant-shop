@@ -1,3 +1,5 @@
+import { ShopLanguageSwitch } from '../components/LanguageSwitch';
+import { useText } from '../context/useText';
 import { PageLoader } from '../components/Skeletons';
 import { useEffect, useState } from 'react';
 import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
@@ -21,6 +23,7 @@ function playPromo(video: HTMLVideoElement | null) {
 }
 
 export default function LoginPage() {
+  const tr = useText();
   const { state, dispatch, restoring } = useAuth();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -70,7 +73,7 @@ export default function LoginPage() {
         <button
           type="button"
           onClick={handleClosePromo}
-          aria-label="Close"
+          aria-label={tr('Close')}
           className="absolute right-1 top-1 flex h-4 w-4 items-center justify-center text-white/25 transition-colors hover:text-white/70"
         >
           <svg className="h-2 w-2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round">
@@ -197,11 +200,12 @@ export default function LoginPage() {
 
       {adding && (
         <Link to="/shop" className="absolute left-4 top-4 z-10 text-xs uppercase tracking-widest text-text-secondary transition-colors hover:text-accent-red">
-          ← Back
+          {tr('← Back')}
         </Link>
       )}
 
       <div className="relative w-full max-w-md">
+        <div className="mb-3 flex justify-end"><ShopLanguageSwitch /></div>
         <div className="rounded-md border border-border/70 bg-bg-secondary/90 p-8 shadow-[0_24px_60px_-20px_rgba(4,10,18,0.8)] backdrop-blur">
           <h1
             className="mb-1 text-center text-4xl tracking-wider text-text-primary"
@@ -210,7 +214,7 @@ export default function LoginPage() {
             VALORANT <span className="text-accent-red">SHOP</span>
           </h1>
           <p className="mb-8 text-center text-sm text-text-secondary">
-            Check your daily store without launching the game
+            {tr('Check your daily store without launching the game')}
           </p>
 
           {stage === 'start' ? (
@@ -219,7 +223,7 @@ export default function LoginPage() {
                 {!adding && state.error && (
                   <button type="button" disabled={loading || googleBusy} onClick={() => window.location.reload()}
                     className="w-full rounded border border-border p-3 text-sm text-text-secondary hover:text-accent-teal">
-                    {state.error}
+                    {tr(state.error)}
                   </button>
                 )}
                 {!adding && <SavedSignIns busy={loading || googleBusy} setBusy={setLoading} />}
@@ -231,7 +235,7 @@ export default function LoginPage() {
                   style={{ fontFamily: "'Oswald', sans-serif" }}
                 >
                   {loading && <Spinner />}
-                  SIGN IN WITH RIOT
+                  {tr('SIGN IN WITH RIOT')}
                 </button>
                 <button
                   type="button"
@@ -243,7 +247,7 @@ export default function LoginPage() {
                   className="flex w-full items-center justify-center gap-2 rounded bg-accent-red py-3 text-sm font-bold uppercase tracking-widest text-white transition-all hover:brightness-110 hover:shadow-[0_8px_24px_-8px_rgba(255,70,85,0.6)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                   style={{ fontFamily: "'Oswald', sans-serif" }}
                 >
-                  Sign in with WeChat or QQ (CN)
+                  {tr('Sign in with WeChat or QQ (CN)')}
                 </button>
               </div>
 
@@ -253,7 +257,7 @@ export default function LoginPage() {
                   download
                   className="text-text-primary underline underline-offset-2 hover:text-accent-red"
                 >
-                  Login helper extension
+                  {tr('Login helper extension')}
                 </a>
               </p>
 
@@ -268,13 +272,13 @@ export default function LoginPage() {
                     to={link.to}
                     className="font-display text-xs uppercase tracking-widest text-text-secondary transition-colors hover:text-accent-red"
                   >
-                    {link.label} &rarr;
+                    {tr(link.label)} &rarr;
                   </Link>
                 ))}
               </div>
 
               {error && (
-                <p className="mt-4 text-center text-sm text-accent-red">{error}</p>
+                <p className="mt-4 text-center text-sm text-accent-red">{tr(error)}</p>
               )}
             </>
           ) : stage === 'cn' ? (
@@ -282,11 +286,11 @@ export default function LoginPage() {
           ) : (
             <div className="animate-slide-in space-y-4">
               <div className="rounded border border-border bg-bg-primary p-4 text-sm text-text-secondary">
-                <p className="mb-3 font-medium text-text-primary">After logging in on Riot's page:</p>
+                <p className="mb-3 font-medium text-text-primary">{tr('After logging in on Riot\'s page:')}</p>
                 <ol className="list-inside list-decimal space-y-1.5 text-xs leading-relaxed">
-                  <li>You'll see a <span className="text-accent-red">"can't connect"</span> error page — this is expected</li>
-                  <li>Copy the <span className="text-text-primary">entire URL</span> from the address bar</li>
-                  <li>Come back to <span className="text-text-primary">this tab</span> and paste it below</li>
+                  <li>{tr('You\'ll see a')} <span className="text-accent-red">{tr('"can\'t connect"')}</span> {tr('error page — this is expected')}</li>
+                  <li>{tr('Copy the')} <span className="text-text-primary">{tr('entire URL')}</span> {tr('from the address bar')}</li>
+                  <li>{tr('Come back to')} <span className="text-text-primary">{tr('this tab')}</span> {tr('and paste it below')}</li>
                 </ol>
               </div>
 
@@ -294,7 +298,7 @@ export default function LoginPage() {
                 <textarea
                   value={pastedUrl}
                   onChange={(e) => setPastedUrl(e.target.value)}
-                  placeholder="Paste the URL here (starts with http://localhost/redirect#...)"
+                  placeholder={tr('Paste the URL here (starts with http://localhost/redirect#...)')}
                   rows={3}
                   className="w-full resize-none rounded border border-border bg-bg-primary px-3 py-2.5 text-xs text-text-primary placeholder-text-secondary/50 outline-none transition-colors focus:border-accent-red"
                 />
@@ -306,12 +310,12 @@ export default function LoginPage() {
                   style={{ fontFamily: "'Oswald', sans-serif" }}
                 >
                   {loading && <Spinner />}
-                  COMPLETE LOGIN
+                  {tr('COMPLETE LOGIN')}
                 </button>
               </form>
 
               {error && (
-                <p className="text-center text-sm text-accent-red">{error}</p>
+                <p className="text-center text-sm text-accent-red">{tr(error)}</p>
               )}
 
               <button
@@ -320,22 +324,19 @@ export default function LoginPage() {
                 className="mx-auto block text-xs uppercase tracking-widest text-text-secondary transition-colors hover:text-text-primary"
                 style={{ fontFamily: "'Oswald', sans-serif" }}
               >
-                Start over
+                {tr('Start over')}
               </button>
             </div>
           )}
         </div>
 
         <p className="mt-6 text-center text-xs leading-relaxed text-text-secondary/70">
-          You'll log in on Riot's official page — this app never sees your password.
+          {tr('You\'ll log in on Riot\'s official page — this app never sees your password.')}
           <br />
-          Sign in with Google to link Riot and Tencent accounts and sync your selection across devices.
+          {tr('Sign in with Google to link Riot and Tencent accounts and sync your selection across devices.')}
         </p>
         <p className="mt-4 text-center text-[10px] leading-relaxed text-text-secondary/50">
-          This application is not endorsed by Riot Games and does not reflect the
-          views or opinions of Riot Games or anyone officially involved in producing
-          or managing Riot Games properties. Riot Games and all associated properties
-          are trademarks or registered trademarks of Riot Games, Inc.
+          {tr('This application is not endorsed by Riot Games and does not reflect the views or opinions of Riot Games or anyone officially involved in producing or managing Riot Games properties. Riot Games and all associated properties are trademarks or registered trademarks of Riot Games, Inc.')}
         </p>
       </div>
     </div>

@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import {useAuth} from '../hooks/useAuth'
 import {Link} from 'react-router-dom'
 import {Heart} from '../components/Heart'
@@ -41,6 +42,7 @@ function Catalog({ email, catalog, error }: {
   catalog: CatalogResponse | null;
   error: string | null;
 }) {
+  const tr = useText();
   const loading = !catalog && !error;
   const { skins, weapons } = catalog ?? EMPTY_CATALOG;
   const {items: accountItems,pref,star,busy,error:saveError}=useWishlist(email)
@@ -91,7 +93,7 @@ function Catalog({ email, catalog, error }: {
       <main id="main" className="mx-auto max-w-6xl px-4 py-10">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">
-            {mode} {(mode === 'Skins' ? !loading && !error : itemsReady) && <span className="text-text-secondary">({count})</span>}
+            {tr(mode)} {(mode === 'Skins' ? !loading && !error : itemsReady) && <span className="text-text-secondary">({count})</span>}
           </h2>
           <SearchInput
             value={query}
@@ -99,7 +101,7 @@ function Catalog({ email, catalog, error }: {
               setQuery(value);
               setLimit(PAGE_SIZE);
             }}
-            placeholder={mode==="Skins"?"Search skin or weapon…":"Search by name…"}
+            placeholder={mode==="Skins"?tr('Search skin or weapon…'):tr('Search by name…')}
             className="rounded-sm border border-border bg-bg-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors placeholder:text-text-secondary/50 focus:border-accent-red"
           />
         </div>
@@ -108,15 +110,15 @@ function Catalog({ email, catalog, error }: {
           {(email?['Skins','Accessories','Favorites']:['Skins','Accessories']).map(tab=>
             <button key={tab} aria-pressed={tab===mode} className={'font-display inline-flex items-center rounded border px-3 py-2 text-xs uppercase tracking-widest '+(tab===mode?'border-accent-red bg-accent-red/10':'border-border hover:border-accent-red')}
               onClick={()=>{setMode(tab);setKind('All');setQuery('');setLimit(PAGE_SIZE)}}>
-              {tab==='Favorites'?<> <span className="mr-1 text-accent-red"><Heart/></span>Favorites {pref?.ids.length??0}</>:tab}
+              {tab==='Favorites'?<> <span className="mr-1 text-accent-red"><Heart/></span>{tr('Favorites')} {pref?.ids.length??0}</>:tr(tab)}
             </button>)}
-          <Link className="text-xs text-text-secondary underline" to="/settings">{email?'Email alerts':'Sign in to save favorites'}</Link>
-          <span role="status" className="text-xs text-text-secondary">{saveError|| (busy?'Saving…':pref?'Tap the heart to save · '+pref.ids.length+'/200':'')}</span>
+          <Link className="text-xs text-text-secondary underline" to="/settings">{email?tr('Email alerts'):tr('Sign in to save favorites')}</Link>
+          <span role="status" className="text-xs text-text-secondary">{saveError|| (busy?tr('Saving…'):pref?tr('Tap the heart to save ·') + ' '+pref.ids.length+'/200':'')}</span>
         </div>
         {mode!=='Skins' && <div className="mb-6 flex flex-wrap gap-2">
           {['All',...(mode==='Favorites'?['Skin']:[]),'Buddy','Spray','Card','Title'].map(k=>
             <button key={k} aria-pressed={k===kind} className={'font-display rounded border px-3 py-2 text-xs uppercase tracking-widest '+(k===kind?'border-accent-red text-text-primary':'border-border text-text-secondary')}
-              onClick={()=>{setKind(k);setLimit(PAGE_SIZE)}}>{k}</button>)}
+              onClick={()=>{setKind(k);setLimit(PAGE_SIZE)}}>{tr(k)}</button>)}
         </div>}
         {mode==='Skins' && !loading && !error && (
           <SkinFilters
@@ -145,36 +147,36 @@ function Catalog({ email, catalog, error }: {
         {mode!=='Skins'? <>
           {catalogError && (
             <button className="text-sm text-text-primary underline" onClick={() => setCatalogError(false)}>
-              Could not load accessories. Retry
+              {tr('Could not load accessories. Retry')}
             </button>
           )}
-          {!catalogError && !found.length && <p className="py-16 text-center text-text-secondary">{!itemsReady?(saveError||'Loading…'):mode==='Favorites'&&!pref?.ids.length?'Tap the heart on a skin or accessory to save it here.':'No matching items.'}</p>}
+          {!catalogError && !found.length && <p className="py-16 text-center text-text-secondary">{!itemsReady?(saveError||tr('Loading…')):mode==='Favorites'&&!pref?.ids.length?tr('Tap the heart on a skin or accessory to save it here.'):tr('No matching items.')}</p>}
           <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
             {found.slice(0,limit).map(([id,type,name,icon])=>
               <div key={id} className="relative flex min-w-0 flex-col rounded-lg border border-border bg-bg-card p-3 text-text-primary">
-                {star(id,name)}
-                <span className="text-xs uppercase tracking-widest text-text-secondary">{type}</span>
+                {star(id,localizedName(id,name,localizedNames))}
+                <span className="text-xs uppercase tracking-widest text-text-secondary">{type === 'Unavailable' ? tr('Unavailable item') : tr(type)}</span>
                 <div className="grid h-32 place-items-center pt-5">{icon?<img src={icon} alt="" loading="lazy" className="h-24 w-full object-contain"/>:<span className="text-2xl text-text-secondary">Aa</span>}</div>
                 <span className="break-words text-sm font-semibold">{localizedName(id,name,localizedNames)}</span>
               </div>)}
           </div>
-          {count>limit && <button className="mt-6 rounded border border-border p-3 text-text-primary" onClick={()=>setLimit(limit+PAGE_SIZE)}>Show more ({count-limit})</button>}
+          {count>limit && <button className="mt-6 rounded border border-border p-3 text-text-primary" onClick={()=>setLimit(limit+PAGE_SIZE)}>{tr('Show more (')}{count-limit})</button>}
         </>:loading ? (
           <>
             <FiltersSkeleton />
             <CardGridSkeleton />
           </>
         ) : error ? (
-          <p className="py-20 text-center text-accent-red">{error}</p>
+          <p className="py-20 text-center text-accent-red">{tr(error)}</p>
         ) : filtered.length === 0 ? (
-          <p className="py-20 text-center text-text-secondary">No skins found.</p>
+          <p className="py-20 text-center text-text-secondary">{tr('No skins found.')}</p>
         ) : (
           <>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
               {filtered.slice(0, limit).map((skin, index) => (
                 <SkinCollectionCard
                   key={skin.uuid}
-                  action={star(skin.uuid, skin.name)}
+                  action={star(skin.uuid, localizedName(skin.uuid, skin.name, localizedNames))}
                   skin={skin}
                   index={index}
                   subtitle={localizedName(skin.weapon, skin.weapon, localizedNames)}
@@ -188,7 +190,7 @@ function Catalog({ email, catalog, error }: {
                   onClick={() => setLimit((n) => n + PAGE_SIZE)}
                   className="rounded-sm border border-border bg-bg-secondary px-5 py-2 text-xs font-semibold uppercase tracking-widest text-text-secondary transition-colors hover:border-accent-red hover:text-text-primary"
                 >
-                  Show more ({filtered.length - limit})
+                  {tr('Show more (')}{filtered.length - limit})
                 </button>
               </div>
             )}

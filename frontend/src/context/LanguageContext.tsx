@@ -11,6 +11,8 @@ const CATALOGS = ['weapons/skins', 'bundles', 'weapons', 'agents', 'maps', 'budd
 type CatalogEntry = {
   uuid: string;
   displayName?: string;
+  subText?: string;
+  description?: string;
   titleText?: string;
   levels?: Array<{ uuid: string }>;
   chromas?: Array<{ uuid: string; displayName?: string }>;
@@ -21,11 +23,15 @@ function getInitialLanguage(): ShopLanguage {
   return stored === 'zh-TW' || stored === 'zh-CN' ? stored : 'en-US';
 }
 
-function indexCatalog(data: CatalogEntry[]) {
+function indexCatalog(data: CatalogEntry[], catalog: string) {
   return data.reduce<Record<string, string>>((names, entry) => {
     const name = entry.displayName || entry.titleText;
     if (!name) return names;
     names[entry.uuid.toLowerCase()] = name;
+    if (catalog === 'bundles') {
+      if (entry.subText) names['subtitle:' + entry.uuid.toLowerCase()] = entry.subText;
+      if (entry.description) names['description:' + entry.uuid.toLowerCase()] = entry.description;
+    }
     entry.levels?.forEach((level) => {
       names[level.uuid.toLowerCase()] = name;
     });
@@ -65,8 +71,7 @@ function namesAreFresh(language: ShopLanguage) {
 function readCachedNames(language: ShopLanguage): Record<string, string> {
   if (language === 'en-US') return {};
   try {
-    // Without a saved copy for this language, show the other Chinese one for the moment rather than English.
-    const raw = localStorage.getItem(CACHE_PREFIX + language) ?? localStorage.getItem(CACHE_PREFIX + (language === 'zh-TW' ? 'zh-CN' : 'zh-TW'));
+    const raw = localStorage.getItem(CACHE_PREFIX + language);
     return raw ? (JSON.parse(raw) as Record<string, string>) : {};
   } catch {
     return {};
@@ -89,6 +94,15 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
     language: getInitialLanguage(),
     map: readCachedNames(getInitialLanguage()),
   }));
+
+  useEffect(() => {
+    document.documentElement.lang = language;
+    document.title = {
+      'en-US': 'Valorant Shop Tracker – Daily Store & Night Market Checker',
+      'zh-TW': '特戰英豪商店 – 每日商店與夜市',
+      'zh-CN': '无畏契约商店 – 每日商店与夜市',
+    }[language];
+  }, [language]);
 
   const { state } = useAuth();
   const token = state.sessionValid ? getStoredToken() : null;
@@ -150,7 +164,7 @@ export function LanguageProvider({ children }: { children: ReactNode }) {
       if (!localizedResponse.ok || !englishResponse.ok) throw new Error('Localized catalog request failed');
       const localized = await localizedResponse.json() as { data: CatalogEntry[] };
       const english = await englishResponse.json() as { data: CatalogEntry[] };
-      const catalogNames = indexCatalog(localized.data);
+      const catalogNames = indexCatalog(localized.data, catalog);
       Object.entries(indexEnglishNames(english.data)).forEach(([englishName, uuid]) => {
         if (catalogNames[uuid]) catalogNames[englishName] = catalogNames[uuid];
       });

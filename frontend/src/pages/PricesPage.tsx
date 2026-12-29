@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useMemo, useState } from 'react';
 import AppHeader from '../components/AppHeader';
 import ScrollFade from '../components/ScrollFade';
@@ -47,6 +48,7 @@ const inputClass =
 
 // Public page: the VP pack price list (AUD, convertible) and small calculators.
 export default function PricesPage() {
+  const tr = useText();
   const fx = useCurrency();
   const [audText, setAudText] = useState('');
   const [vpText, setVpText] = useState('');
@@ -90,20 +92,20 @@ export default function PricesPage() {
 
       <main id="main" className="mx-auto max-w-4xl space-y-12 px-4 py-10">
         <section>
-          <h2 className="font-display mb-1 text-xl uppercase tracking-[0.18em] text-text-primary">VP price list</h2>
+          <h2 className="font-display mb-1 text-xl uppercase tracking-[0.18em] text-text-primary">{tr('VP price list')}</h2>
           <p className="mb-5 text-xs text-text-secondary">
-            Valorant Points packs in{' '}
+            {tr('Valorant Points packs in')}{' '}
             <CurrencyPicker code={fx.code} options={fx.options} onChange={fx.setCode} className="!px-1 text-xs font-semibold" />
-            {fx.status === 'loading' && <span className="ml-1">(loading exchange rates…)</span>}
+            {fx.status === 'loading' && <span className="ml-1">{tr('(loading exchange rates…)')}</span>}
           </p>
 
           <ScrollFade className="rounded-lg border border-border bg-bg-card">
             <table className="w-full min-w-[460px] border-collapse text-sm">
               <thead>
                 <tr className="text-left text-[11px] uppercase tracking-wider text-text-secondary">
-                  <th className="px-4 py-3 font-semibold">Valorant Points</th>
-                  <th className="px-4 py-3 font-semibold">Bonus</th>
-                  <th className="px-4 py-3 text-right font-semibold">Price ({fx.code})</th>
+                  <th className="px-4 py-3 font-semibold">{tr('Valorant Points')}</th>
+                  <th className="px-4 py-3 font-semibold">{tr('Bonus')}</th>
+                  <th className="px-4 py-3 text-right font-semibold">{tr('Price ({0})', fx.code)}</th>
                   <th className="px-4 py-3 text-right font-semibold">{fx.code} / 100 VP</th>
                 </tr>
               </thead>
@@ -118,7 +120,7 @@ export default function PricesPage() {
                       <td className="px-4 py-3 text-right font-semibold text-text-primary">{fx.money(pack.price)}</td>
                       <td className={`px-4 py-3 text-right ${isBest ? 'text-accent-teal' : 'text-text-secondary'}`}>
                         {fx.money(rate)}
-                        {isBest && <span className="ml-2 text-[10px] uppercase tracking-wider">best value</span>}
+                        {isBest && <span className="ml-2 text-[10px] uppercase tracking-wider">{tr('best value')}</span>}
                       </td>
                     </tr>
                   );
@@ -129,16 +131,15 @@ export default function PricesPage() {
           <p className="mt-3 text-xs leading-relaxed text-text-secondary">
             {region ? (
               <>
-                Pack sizes and prices are those sold in this region ({region.confidence} confidence).
-                {region.note && <> {region.note}</>}
+                {tr('Pack sizes and prices are those sold in this region ({0} confidence).', tr(region.confidence))}
+                {region.note && <> {tr(region.note)}</>}
               </>
             ) : (
               <>
-                No regional price list for {fx.code} yet: these are the Australian packs converted at today's exchange
-                rate, so they are estimates and Riot's real {fx.code} packs and prices may differ.
+                {tr('No regional price list for {0} yet. These estimates use Australian packs and current exchange rates. Actual Riot prices and packs may differ.', fx.code)}
               </>
             )}{' '}
-            Prices come from Riot's wiki and third-party guides and can change. Check the Riot store before you buy.
+            {tr('Prices come from Riot\'s wiki and third-party guides and can change. Check the Riot store before you buy.')}
           </p>
         </section>
 
@@ -149,21 +150,21 @@ export default function PricesPage() {
               <span aria-hidden="true">→</span> VP
             </h3>
             <label className="mb-1 block text-xs text-text-secondary" htmlFor="aud-budget">
-              How much do you want to spend ({fx.code})?
+              {tr('How much do you want to spend ({0})?', fx.code)}
             </label>
             <input
               id="aud-budget"
               inputMode="decimal"
               value={audText}
               onChange={(e) => setAudText(e.target.value)}
-              placeholder="e.g. 50"
+              placeholder={tr('e.g. 50')}
               className={inputClass}
             />
             {forBudget && (
               <div className="mt-4">
                 <div className="text-2xl font-semibold text-text-primary">{forBudget.vp.toLocaleString()} VP</div>
                 <div className="text-xs text-text-secondary">
-                  for {fx.money(forBudget.price)} (change left: {fx.money(Math.max(0, budget - forBudget.price))})
+                  {tr('for {0} (change left: {1})', fx.money(forBudget.price), fx.money(Math.max(0, budget - forBudget.price)))}
                 </div>
                 <PackList purchase={forBudget} fx={fx} />
               </div>
@@ -176,21 +177,21 @@ export default function PricesPage() {
               <CurrencyPicker code={fx.code} options={fx.options} onChange={fx.setCode} className="!text-sm font-bold" />
             </h3>
             <label className="mb-1 block text-xs text-text-secondary" htmlFor="vp-target">
-              How many VP do you need?
+              {tr('How many VP do you need?')}
             </label>
             <input
               id="vp-target"
               inputMode="numeric"
               value={vpText}
               onChange={(e) => setVpText(e.target.value)}
-              placeholder="e.g. 1775"
+              placeholder={tr('e.g. 1775')}
               className={inputClass}
             />
             {forVp && (
               <div className="mt-4">
                 <div className="text-2xl font-semibold text-text-primary">{fx.money(forVp.price)}</div>
                 <div className="text-xs text-text-secondary">
-                  for {forVp.vp.toLocaleString()} VP ({(forVp.vp - Math.round(target)).toLocaleString()} VP left over)
+                  {tr('for {0} VP ({1} VP left over)', forVp.vp.toLocaleString(), (forVp.vp - Math.round(target)).toLocaleString())}
                 </div>
                 <PackList purchase={forVp} fx={fx} />
               </div>
@@ -199,18 +200,18 @@ export default function PricesPage() {
         </section>
 
         <section>
-          <h2 className="font-display mb-1 text-xl uppercase tracking-[0.18em] text-text-primary">Radianite price list</h2>
+          <h2 className="font-display mb-1 text-xl uppercase tracking-[0.18em] text-text-primary">{tr('Radianite price list')}</h2>
           <p className="mb-5 text-xs text-text-secondary">
-            Radianite Points (RP) are bought with VP in the store and cannot be turned back into VP.
+            {tr('Radianite Points (RP) are bought with VP in the store and cannot be turned back into VP.')}
           </p>
 
           <ScrollFade className="rounded-lg border border-border bg-bg-card">
             <table className="w-full min-w-[420px] border-collapse text-sm">
               <thead>
                 <tr className="text-left text-[11px] uppercase tracking-wider text-text-secondary">
-                  <th className="px-4 py-3 font-semibold">Radianite</th>
-                  <th className="px-4 py-3 text-right font-semibold">Price (VP)</th>
-                  <th className="px-4 py-3 text-right font-semibold">VP per RP</th>
+                  <th className="px-4 py-3 font-semibold">{tr('Radianite')}</th>
+                  <th className="px-4 py-3 text-right font-semibold">{tr('Price (VP)')}</th>
+                  <th className="px-4 py-3 text-right font-semibold">{tr('VP per RP')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -230,21 +231,21 @@ export default function PricesPage() {
           <div className="rounded-lg border border-border bg-bg-card p-5">
             <h3 className="font-display mb-3 text-sm uppercase tracking-widest text-text-primary">VP → RP</h3>
             <label className="mb-1 block text-xs text-text-secondary" htmlFor="vp-budget">
-              How many VP do you want to spend?
+              {tr('How many VP do you want to spend?')}
             </label>
             <input
               id="vp-budget"
               inputMode="numeric"
               value={vpBudgetText}
               onChange={(e) => setVpBudgetText(e.target.value)}
-              placeholder="e.g. 5000 (smallest pack is 1600)"
+              placeholder={tr('e.g. 5000 (smallest pack is 1600)')}
               className={inputClass}
             />
             {rpForVp && (
               <div className="mt-4">
                 <div className="text-2xl font-semibold text-accent-teal">{rpForVp.rp} RP</div>
                 <div className="text-xs text-text-secondary">
-                  for {rpForVp.vp.toLocaleString()} VP ({(Math.round(vpBudget) - rpForVp.vp).toLocaleString()} VP left)
+                  {tr('for {0} VP ({1} VP left)', rpForVp.vp.toLocaleString(), (Math.round(vpBudget) - rpForVp.vp).toLocaleString())}
                 </div>
                 <RpPackList purchase={rpForVp} />
               </div>
@@ -254,22 +255,22 @@ export default function PricesPage() {
           <div className="rounded-lg border border-border bg-bg-card p-5">
             <h3 className="font-display mb-3 text-sm uppercase tracking-widest text-text-primary">RP → VP</h3>
             <label className="mb-1 block text-xs text-text-secondary" htmlFor="rp-target">
-              How much Radianite do you need?
+              {tr('How much Radianite do you need?')}
             </label>
             <input
               id="rp-target"
               inputMode="numeric"
               value={rpText}
               onChange={(e) => setRpText(e.target.value)}
-              placeholder="e.g. 60"
+              placeholder={tr('e.g. 60')}
               className={inputClass}
             />
             {vpForRp && (
               <div className="mt-4">
                 <div className="text-2xl font-semibold text-text-primary">{vpForRp.vp.toLocaleString()} VP</div>
                 <div className="text-xs text-text-secondary">
-                  for {vpForRp.rp} RP ({vpForRp.rp - Math.round(rpTarget)} RP left over)
-                  {vpForRpPrice !== null && <> · about {fx.money(vpForRpPrice)} in VP packs</>}
+                  {tr('for {0} RP ({1} RP left over)', vpForRp.rp, vpForRp.rp - Math.round(rpTarget))}
+                  {vpForRpPrice !== null && <> {tr('· about {0} in VP packs', fx.money(vpForRpPrice))}</>}
                 </div>
                 <RpPackList purchase={vpForRp} />
               </div>

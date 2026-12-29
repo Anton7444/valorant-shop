@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useEffect, useRef, useState } from 'react';
 
 interface CountdownTimerProps {
@@ -6,7 +7,8 @@ interface CountdownTimerProps {
   label?: string;
 }
 
-export default function CountdownTimer({ secondsRemaining, onExpire, label = 'Store refreshes in' }: CountdownTimerProps) {
+export default function CountdownTimer({ secondsRemaining, onExpire, label }: CountdownTimerProps) {
+  const tr = useText();
   const [remaining, setRemaining] = useState(secondsRemaining);
   const [prevSecs, setPrevSecs] = useState(secondsRemaining);
   // The moment the countdown ends. Counting the seconds down one tick at a time drifts as soon as the
@@ -78,10 +80,10 @@ export default function CountdownTimer({ secondsRemaining, onExpire, label = 'St
         <polyline points="12 6 12 12 16 14" />
       </svg>
       <span className="text-center text-base font-semibold tracking-wide sm:text-lg">
-        {label}{' '}
+        {label ?? tr('Store refreshes in')}{' '}
         <span className="whitespace-nowrap font-bold tabular-nums">
-          {days > 0 && `${days}d `}
-          {hours}h {minutes.toString().padStart(2, '0')}m {seconds.toString().padStart(2, '0')}s
+          {days > 0 && tr('{0}d', days) + ' '}
+          {tr('{0}h {1}m {2}s', hours, minutes.toString().padStart(2, '0'), seconds.toString().padStart(2, '0'))}
         </span>
       </span>
     </div>

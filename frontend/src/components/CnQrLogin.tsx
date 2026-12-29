@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import * as api from '../api/client';
 import type { CNQrProvider } from '../api/client';
@@ -10,11 +11,12 @@ interface CnQrLoginProps {
 type QrStatus = 'loading' | 'waiting' | 'scanned' | 'expired' | 'error';
 
 export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
+  const tr = useText();
   const [provider, setProvider] = useState<CNQrProvider>('qq');
   const [remaining, setRemaining] = useState(0);
   const [qrImage, setQrImage] = useState<string | null>(null);
   const [qrStatus, setQrStatus] = useState<QrStatus>('loading');
-  const [message, setMessage] = useState('正在生成二维码…');
+  const [message, setMessage] = useState('Generating QR code…');
 
   // Cookie fallback
   const [cnCookie, setCnCookie] = useState('');
@@ -31,20 +33,20 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
     const runId = ++runIdRef.current;
     setQrImage(null);
     setQrStatus('loading');
-    setMessage(target === 'wechat' ? '正在生成微信二维码…' : '正在生成 QQ 二维码…');
+    setMessage(target === 'wechat' ? 'Generating WeChat QR code…' : 'Generating QQ QR code…');
 
     try {
       const start = await api.startCnQr(target);
       if (runId !== runIdRef.current) return;
       if (start.status !== 'ok' || !start.qr_id || !start.qr_image) {
         setQrStatus('error');
-        setMessage(start.error ?? '生成二维码失败，请重试');
+        setMessage(start.error ?? 'Failed to generate QR code. Try again.');
         return;
       }
 
       setQrImage(start.qr_image);
       setQrStatus('waiting');
-      setMessage(target === 'wechat' ? '请使用手机微信扫码登录' : '请使用手机 QQ 扫码登录');
+      setMessage(target === 'wechat' ? 'Scan with WeChat on your phone' : 'Scan with QQ on your phone');
 
       const qrId = start.qr_id;
       const deadline = Date.now() + (start.expires_in ?? 120) * 1000;
@@ -53,7 +55,7 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
         const left = Math.ceil((deadline - Date.now()) / 1000);
         if (left <= 0) {
           setQrStatus('expired');
-          setMessage('二维码已失效，请刷新后重新扫码');
+          setMessage('QR code expired. Refresh and scan again.');
           return;
         }
         setRemaining(left);
@@ -69,7 +71,7 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
           if (runId !== runIdRef.current) return;
           if (++failures >= 3) {
             setQrStatus('error');
-            setMessage('网络连接异常，请刷新二维码后重试');
+            setMessage('Connection failed. Refresh the QR code to retry.');
             return;
           }
           await new Promise((resolve) => setTimeout(resolve, 1500));
@@ -83,26 +85,26 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
         }
         if (poll.status === 'scanned') {
           setQrStatus('scanned');
-          setMessage(poll.message ?? '已扫码，请在手机上确认登录');
+          setMessage(poll.message ?? 'Scanned. Confirm sign-in on your phone.');
         } else if (poll.status === 'expired') {
           setQrStatus('expired');
-          setMessage(poll.message ?? '二维码已失效，请重新获取');
+          setMessage(poll.message ?? 'QR code expired. Get a new code.');
           return;
         } else if (poll.status === 'error') {
           setQrStatus('error');
-          setMessage(poll.message ?? '登录失败，请重试');
+          setMessage(poll.message ?? 'Sign-in failed. Try again.');
           return;
         } else {
           setQrStatus('waiting');
           setMessage(
-            poll.message ?? (target === 'wechat' ? '请使用手机微信扫码登录' : '请使用手机 QQ 扫码登录')
+            poll.message ?? (target === 'wechat' ? 'Scan with WeChat on your phone' : 'Scan with QQ on your phone')
           );
         }
       }
     } catch (err) {
       if (runId !== runIdRef.current) return;
       setQrStatus('error');
-      setMessage(err instanceof Error ? err.message : '生成二维码失败，请重试');
+      setMessage(err instanceof Error ? err.message : 'Failed to generate QR code. Try again.');
     }
   }, []);
 
@@ -120,7 +122,7 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
     if (!cnCookie.trim()) return;
     const run = ++runIdRef.current;
     setQrStatus('expired');
-    setMessage('已暂停扫码，请刷新二维码后重试');
+    setMessage('Scanning paused. Refresh the QR code to retry.');
     setCookieBusy(true);
     setCookieError(null);
     try {
@@ -143,8 +145,8 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
     <div className="animate-slide-in space-y-4">
       <div className="grid grid-cols-2 gap-1 rounded border border-border/80 bg-bg-primary/70 p-1">
         {([
-          { id: 'qq', label: 'QQ 扫码' },
-          { id: 'wechat', label: '微信扫码' },
+          { id: 'qq', label: 'Scan with QQ' },
+          { id: 'wechat', label: 'Scan with WeChat' },
         ] as const).map((tab) => {
           const active = provider === tab.id;
           return (
@@ -161,7 +163,7 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
                   : 'text-text-secondary hover:text-text-primary'
               }`}
             >
-              {tab.label}
+              {tr(tab.label)}
             </button>
           );
         })}
@@ -172,7 +174,7 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
           {qrImage ? (
             <img
               src={qrImage}
-              alt={provider === 'wechat' ? 'WeChat QR Code' : 'QQ QR Code'}
+              alt={provider === 'wechat' ? tr('WeChat QR Code') : tr('QQ QR Code')}
               className="h-full w-full object-contain"
               style={provider === 'qq' ? { imageRendering: 'pixelated' } : undefined}
             />
@@ -181,7 +183,7 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
               {qrStatus === 'loading' ? (
                 <div className="h-6 w-6 animate-spin rounded-full border-2 border-slate-300 border-t-slate-700" />
               ) : (
-                <span>加载失败</span>
+                <span>{tr('Failed to load')}</span>
               )}
             </div>
           )}
@@ -192,9 +194,9 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
               disabled={cookieBusy} onClick={() => void startQr(provider)}
               className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-md bg-black/75 text-xs font-semibold text-white backdrop-blur-[1px] transition-opacity hover:bg-black/85"
             >
-              <span>{qrStatus === 'expired' ? '二维码已失效' : '获取失败'}</span>
+              <span>{qrStatus === 'expired' ? tr('QR code expired') : tr('Request failed')}</span>
               <span className="rounded bg-accent-red px-2.5 py-1 text-[11px] tracking-wide">
-                点击刷新
+                {tr('Tap to refresh')}
               </span>
             </button>
           )}
@@ -209,8 +211,8 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
                 : 'text-text-secondary'
           }`}
         >
-          {message}
-          {qrStatus === 'waiting' && remaining > 0 && <span className="ml-2 tabular-nums">{remaining}s</span>}
+          {tr.qr(message)}
+          {qrStatus === 'waiting' && remaining > 0 && <span className="ml-2 tabular-nums">{tr('{0}s', remaining)}</span>}
         </p>
 
         {qrStatus !== 'loading' && (
@@ -219,14 +221,14 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
             disabled={cookieBusy} onClick={() => void startQr(provider)}
             className="text-[11px] text-text-secondary/80 underline underline-offset-2 transition-colors hover:text-text-primary"
           >
-            刷新二维码
+            {tr('Refresh QR code')}
           </button>
         )}
       </div>
 
       <details className="rounded border border-border/60 bg-bg-primary/40 px-3 py-2 text-xs text-text-secondary">
         <summary className="cursor-pointer select-none text-[11px] hover:text-text-primary">
-          使用 Cookie 手动登录（备用）
+          {tr('Sign in manually with a cookie (backup)')}
         </summary>
         <form onSubmit={handleCookieSubmit} className="mt-3 space-y-2">
           <textarea
@@ -242,9 +244,9 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
             disabled={cookieBusy || !cnCookie.trim()}
             className="w-full rounded border border-border bg-bg-secondary py-2 text-[11px] font-semibold uppercase tracking-widest text-text-primary transition-colors hover:border-accent-red disabled:cursor-not-allowed disabled:opacity-50"
           >
-            {cookieBusy ? '验证中…' : 'Cookie 登录'}
+            {cookieBusy ? tr('Verifying…') : tr('Sign in with cookie')}
           </button>
-          {cookieError && <p className="text-center text-[11px] text-accent-red">{cookieError}</p>}
+          {cookieError && <p className="text-center text-[11px] text-accent-red">{tr(cookieError)}</p>}
         </form>
       </details>
 
@@ -254,7 +256,7 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
         className="mx-auto block text-xs uppercase tracking-widest text-text-secondary transition-colors hover:text-text-primary"
         style={{ fontFamily: "'Oswald', sans-serif" }}
       >
-        Start over
+        {tr('Start over')}
       </button>
     </div>
   );

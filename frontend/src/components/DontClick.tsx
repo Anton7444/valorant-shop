@@ -1,7 +1,9 @@
+import { useText } from '../context/useText';
 import { useEffect, useState } from 'react';
 import { request } from '../api/client';
 
 export default function DontClick({ owner }: { owner: boolean }) {
+  const tr = useText();
   const [domains, setDomains] = useState('');
   const [loaded, setLoaded] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -49,14 +51,14 @@ export default function DontClick({ owner }: { owner: boolean }) {
   const button = 'rounded-sm border border-border px-4 py-2 text-xs font-semibold uppercase tracking-wider text-text-primary transition-colors hover:border-accent-red disabled:opacity-50';
   return (
     <div className="space-y-4">
-      <button type="button" className={button} disabled={busy} onClick={go}>Don't click this button</button>
+      <button type="button" className={button} disabled={busy} onClick={go}>{tr('Don\'t click this button')}</button>
       {owner && loaded && <div className="space-y-2">
-        <label htmlFor="redirect-domains" className="block text-sm text-text-primary">Redirect domains or links (one per line)</label>
+        <label htmlFor="redirect-domains" className="block text-sm text-text-primary">{tr('Redirect domains or links (one per line)')}</label>
         <textarea id="redirect-domains" value={domains} onChange={(event) => setDomains(event.target.value)} rows={5}
           className="w-full rounded-sm border border-border bg-bg-secondary p-2 text-sm text-text-primary" placeholder={'example.com\nhttps://rb.gy/abc123'} />
-        <button type="button" className={button} disabled={busy} onClick={save}>Save domains</button>
+        <button type="button" className={button} disabled={busy} onClick={save}>{tr('Save domains')}</button>
       </div>}
-      {message && <p role="status" className="text-sm text-text-secondary">{message}</p>}
+      {message && <p role="status" className="text-sm text-text-secondary">{tr(message)}</p>}
     </div>
   );
 }

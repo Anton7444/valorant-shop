@@ -1,7 +1,9 @@
+import { useText } from '../context/useText';
 // Loading placeholders shaped like the content they stand in for.
 
 export function PageLoader() {
-  return <div role="status" className="mx-auto mt-16 h-7 w-72 animate-pulse rounded bg-bg-card" aria-label="Loading" />;
+  const tr = useText();
+  return <div role="status" className="mx-auto mt-16 h-7 w-72 animate-pulse rounded bg-bg-card" aria-label={tr('Loading')} />;
 }
 
 function Block({ className = '', children }: { className?: string; children?: React.ReactNode }) {
@@ -24,17 +26,19 @@ function ChipRowSkeleton({ label, widths }: { label: string; widths: string[] })
 
 // The weapon + tier filter block above the skin grids (Catalog, Inventory).
 export function FiltersSkeleton() {
+  const tr = useText();
   return (
     <div className="mb-8 space-y-3" aria-hidden="true">
-      <ChipRowSkeleton label="Weapon" widths={['Classic', 'Ghost', 'Vandal', 'Phantom', 'Operator']} />
-      <ChipRowSkeleton label="Tier" widths={['Select', 'Deluxe', 'Premium', 'Exclusive']} />
+      <ChipRowSkeleton label={tr('Weapon')} widths={['Classic', 'Ghost', 'Vandal', 'Phantom', 'Operator']} />
+      <ChipRowSkeleton label={tr('Tier')} widths={['Select', 'Deluxe', 'Premium', 'Exclusive']} />
     </div>
   );
 }
 
 export function CardGridSkeleton({ count = 6 }: { count?: number }) {
+  const tr = useText();
   return (
-    <div role="status" aria-label="Loading" className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
+    <div role="status" aria-label={tr('Loading')} className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
       {Array.from({ length: count }, (_, i) => (
         <Block key={i} className="rounded-lg">
           <div className="aspect-video" />
@@ -49,8 +53,9 @@ export function CardGridSkeleton({ count = 6 }: { count?: number }) {
 }
 
 export function BundleSkeleton() {
+  const tr = useText();
   return (
-    <div role="status" aria-label="Loading">
+    <div role="status" aria-label={tr('Loading')}>
       <Block className="rounded-lg">
         <div className="h-16" />
         <div className="grid grid-cols-2 gap-3 border-t border-border p-4 md:grid-cols-4">
@@ -67,8 +72,9 @@ export function BundleSkeleton() {
 }
 
 export function ProfileSkeleton() {
+  const tr = useText();
   return (
-    <div role="status" aria-label="Loading" className="space-y-12">
+    <div role="status" aria-label={tr('Loading')} className="space-y-12">
       <section>
         <div className="mb-6">
           <div className="skeleton-line h-9 w-64" />
@@ -84,7 +90,7 @@ export function ProfileSkeleton() {
       <section>
         <div className="skeleton-line mb-4 h-7 w-40" />
         <div className="mb-4">
-          <ChipRowSkeleton label="Role" widths={['Duelist', 'Initiator', 'Controller', 'Sentinel']} />
+          <ChipRowSkeleton label={tr('Role')} widths={['Duelist', 'Initiator', 'Controller', 'Sentinel']} />
         </div>
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-5 md:grid-cols-7 lg:grid-cols-9">
           {Array.from({ length: 18 }, (_, i) => (
@@ -96,7 +102,7 @@ export function ProfileSkeleton() {
       <section>
         <div className="skeleton-line mb-4 h-7 w-48" />
         <div className="mb-4">
-          <ChipRowSkeleton label="Mode" widths={['Competitive', 'Unrated', 'Swiftplay']} />
+          <ChipRowSkeleton label={tr('Mode')} widths={['Competitive', 'Unrated', 'Swiftplay']} />
         </div>
         <div className="space-y-3">
           {Array.from({ length: 4 }, (_, i) => (

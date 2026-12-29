@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import * as api from '../api/client';
@@ -13,6 +14,7 @@ interface Props {
 
 /** Resume a sign-in this browser already has. Validate before switching accounts. */
 export default function SavedSignIns({ busy, setBusy, riotOnly = false }: Props) {
+  const tr = useText();
   const { dispatch } = useAuth();
   const navigate = useNavigate();
   const [saved, setSaved] = useState(listAccounts);
@@ -64,15 +66,15 @@ export default function SavedSignIns({ busy, setBusy, riotOnly = false }: Props)
             <button key={entry.key} type="button" disabled={busy} onClick={() => void resume(entry)}
               className="flex w-full items-center gap-3 rounded border border-border bg-bg-primary px-3 py-2 text-left text-sm transition-colors hover:border-accent-teal disabled:opacity-60">
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-text-primary">Continue as {entry.label}</span>
-                <span className="block truncate text-xs text-text-secondary">{entry.detail}</span>
+                <span className="block truncate text-text-primary">{tr('Continue as')} {entry.label}</span>
+                <span className="block truncate text-xs text-text-secondary">{entry.kind === 'riot' ? tr(entry.detail) : entry.detail}</span>
               </span>
               <span aria-hidden="true" className="text-accent-teal">→</span>
             </button>
           ))}
         </div>
       )}
-      {error && <p role="alert" className="text-sm text-accent-red">{error}</p>}
+      {error && <p role="alert" className="text-sm text-accent-red">{tr(error)}</p>}
     </div>
   );
 }

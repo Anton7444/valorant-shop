@@ -1,6 +1,8 @@
+import { useText } from '../context/useText';
 import { setEasterEggActive, toggleEasterEggMuted, useEasterEgg } from '../utils/easterEgg';
 
 export default function EasterEggHost() {
+  const tr = useText();
   const { active, muted } = useEasterEgg();
   if (!active) return null;
 
@@ -15,8 +17,8 @@ export default function EasterEggHost() {
       <button
         type="button"
         onClick={toggleEasterEggMuted}
-        aria-label={muted ? 'Unmute music' : 'Mute music'}
-        title={muted ? 'Unmute' : 'Mute'}
+        aria-label={muted ? tr('Unmute music') : tr('Mute music')}
+        title={muted ? tr('Unmute') : tr('Mute')}
         className="rounded px-1.5 py-0.5 text-text-secondary transition-colors hover:bg-bg-secondary hover:text-text-primary"
       >
         {muted ? (
@@ -36,8 +38,8 @@ export default function EasterEggHost() {
       <button
         type="button"
         onClick={() => setEasterEggActive(false)}
-        aria-label="Stop easter egg"
-        title="Stop"
+        aria-label={tr('Stop easter egg')}
+        title={tr('Stop')}
         className="rounded px-1.5 py-0.5 text-text-secondary transition-colors hover:bg-accent-red/20 hover:text-accent-red"
       >
         <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">

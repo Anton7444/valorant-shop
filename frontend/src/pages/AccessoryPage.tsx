@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -18,6 +19,7 @@ const TYPE_LABELS: Record<AccessoryOffer['item_type'], string> = {
 };
 
 export default function AccessoryPage() {
+  const tr = useText();
   const { dispatch } = useAuth();
   const navigate = useNavigate();
   const [offers, setOffers] = useState<AccessoryOffer[]>([]);
@@ -64,7 +66,7 @@ export default function AccessoryPage() {
       <main id="main" className="mx-auto max-w-6xl px-4 py-10">
         <div className="mb-8 flex items-center gap-3">
           <span className="h-5 w-1 bg-accent-red" aria-hidden="true" />
-          <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">Accessory store</h2>
+          <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">{tr('Accessory store')}</h2>
         </div>
 
         {loading ? (
@@ -80,16 +82,16 @@ export default function AccessoryPage() {
           </div>
         ) : error ? (
           <div className="flex flex-col items-center gap-4 py-20">
-            <p className="text-accent-red">{error}</p>
+            <p className="text-accent-red">{tr(error)}</p>
             <button
               onClick={load}
               className="rounded bg-accent-red px-4 py-2 text-sm font-semibold text-white transition-colors hover:brightness-110"
             >
-              Retry
+              {tr('Retry')}
             </button>
           </div>
         ) : offers.length === 0 ? (
-          <p className="py-20 text-center text-sm text-text-secondary">No accessory offers right now.</p>
+          <p className="py-20 text-center text-sm text-text-secondary">{tr('No accessory offers right now.')}</p>
         ) : (
           <>
             <div className="mb-8 flex justify-center">
@@ -108,6 +110,7 @@ export default function AccessoryPage() {
 }
 
 function AccessoryCard({ offer, index }: { offer: AccessoryOffer; index: number }) {
+  const tr = useText();
   const { localizedNames } = useLanguage();
   const name = localizedName(offer.uuid, offer.name, localizedNames);
 
@@ -125,7 +128,7 @@ function AccessoryCard({ offer, index }: { offer: AccessoryOffer; index: number 
         )}
       </div>
       <div className="flex flex-1 flex-col gap-1 border-t border-border px-4 py-3">
-        <span className="text-[11px] uppercase tracking-widest text-text-secondary">{TYPE_LABELS[offer.item_type]}</span>
+        <span className="text-[11px] uppercase tracking-widest text-text-secondary">{tr(TYPE_LABELS[offer.item_type])}</span>
         <h3 className="line-clamp-2 text-sm font-semibold text-text-primary">{name}</h3>
         <p className="mt-auto pt-2 text-sm font-semibold" style={{ color: '#e8c15a' }}>
           {offer.cost.toLocaleString()} <span className="text-xs font-normal text-text-secondary">KC</span>

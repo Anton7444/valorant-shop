@@ -1,3 +1,6 @@
+import { useLanguage } from '../context/useLanguage';
+import { localizedName } from '../context/languageNames';
+import { useText } from '../context/useText';
 import { useEffect, useState } from 'react';
 import * as api from '../api/client';
 import CurrencyIcon from './CurrencyIcon';
@@ -19,6 +22,9 @@ const chip = (on: boolean) =>
   }`;
 
 function PriceRow({ row, onSaved }: { row: AdminPriceRow; onSaved: () => void }) {
+  const tr = useText();
+  const { localizedNames } = useLanguage();
+  const name = localizedName(row.uuid, row.name, localizedNames);
   const [value, setValue] = useState(row.manual != null ? String(row.manual) : '');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -47,7 +53,7 @@ function PriceRow({ row, onSaved }: { row: AdminPriceRow; onSaved: () => void })
         {row.icon && <img src={api.thumb(row.icon, 160)} alt="" loading="lazy" className="max-h-full max-w-full object-contain" />}
       </div>
       <div className="min-w-0 flex-1 basis-40">
-        <p className="truncate text-sm text-text-primary">{row.name}</p>
+        <p className="truncate text-sm text-text-primary">{name}</p>
         <p className="flex items-center gap-1.5 text-xs text-text-secondary">
           {row.price != null ? (
             <>
@@ -57,7 +63,7 @@ function PriceRow({ row, onSaved }: { row: AdminPriceRow; onSaved: () => void })
           ) : (
             <span>—</span>
           )}
-          <span className={row.source === 'none' || row.source === 'estimate' ? 'text-accent-red' : ''}>· {SOURCE_LABEL[row.source]}</span>
+          <span className={row.source === 'none' || row.source === 'estimate' ? 'text-accent-red' : ''}>· {tr(SOURCE_LABEL[row.source])}</span>
         </p>
       </div>
       <form
@@ -75,7 +81,7 @@ function PriceRow({ row, onSaved }: { row: AdminPriceRow; onSaved: () => void })
           value={value}
           placeholder="VP"
           onChange={(e) => setValue(e.target.value)}
-          aria-label={`Manual price for ${row.name}`}
+          aria-label={tr('Manual price for {0}', name)}
           className="w-24 rounded-sm border border-border bg-bg-primary/60 px-2 py-1 text-sm tabular-nums text-text-primary outline-none focus:border-accent-red"
         />
         <button
@@ -83,7 +89,7 @@ function PriceRow({ row, onSaved }: { row: AdminPriceRow; onSaved: () => void })
           disabled={busy || !valid || unchanged}
           className="rounded-sm border border-border px-2.5 py-1 text-xs uppercase tracking-wider text-text-primary transition-colors hover:border-accent-red disabled:opacity-40"
         >
-          Save
+          {tr('Save')}
         </button>
         {row.manual != null && (
           <button
@@ -92,17 +98,18 @@ function PriceRow({ row, onSaved }: { row: AdminPriceRow; onSaved: () => void })
             onClick={() => void save(null)}
             className="px-1.5 py-1 text-xs text-text-secondary underline-offset-2 hover:text-accent-red hover:underline disabled:opacity-40"
           >
-            Clear
+            {tr('Clear')}
           </button>
         )}
       </form>
-      {error && <p className="w-full text-xs text-accent-red">{error}</p>}
+      {error && <p className="w-full text-xs text-accent-red">{tr(error)}</p>}
     </li>
   );
 }
 
 /** Settings > Skin prices (site owner only): fill in or correct the VP price of a knife or any other skin. */
 export default function PriceEditor() {
+  const tr = useText();
   const [kind, setKind] = useState<'knife' | 'other'>('knife');
   const [only, setOnly] = useState<'all' | 'missing' | 'manual'>('missing');
   const [q, setQ] = useState('');
@@ -142,36 +149,35 @@ export default function PriceEditor() {
   return (
     <div className="space-y-4">
       <p className="text-xs leading-relaxed text-text-secondary/80">
-        A manual price overrides every other source on the bundle pages and in the inventory value. Only your account can see and
-        change this.
+        {tr('A manual price overrides every other source on the bundle pages and in the inventory value. Only your account can see and change this.')}
       </p>
       <div className="flex flex-wrap items-center gap-2">
-        <button type="button" className={chip(kind === 'knife')} onClick={() => setKind('knife')}>Knives</button>
-        <button type="button" className={chip(kind === 'other')} onClick={() => setKind('other')}>Other skins</button>
+        <button type="button" className={chip(kind === 'knife')} onClick={() => setKind('knife')}>{tr('Knives')}</button>
+        <button type="button" className={chip(kind === 'other')} onClick={() => setKind('other')}>{tr('Other skins')}</button>
         <span className="mx-1 h-4 w-px bg-border" />
-        <button type="button" className={chip(only === 'missing')} onClick={() => setOnly('missing')}>No firm price</button>
-        <button type="button" className={chip(only === 'manual')} onClick={() => setOnly('manual')}>Manual</button>
-        <button type="button" className={chip(only === 'all')} onClick={() => setOnly('all')}>All</button>
+        <button type="button" className={chip(only === 'missing')} onClick={() => setOnly('missing')}>{tr('No firm price')}</button>
+        <button type="button" className={chip(only === 'manual')} onClick={() => setOnly('manual')}>{tr('Manual')}</button>
+        <button type="button" className={chip(only === 'all')} onClick={() => setOnly('all')}>{tr('All')}</button>
       </div>
       <SearchInput
         value={q}
         onChange={setQ}
-        placeholder="Search by name or weapon"
+        placeholder={tr('Search by name or weapon')}
         className="w-full rounded-sm border border-border bg-bg-primary/60 px-3 py-2 text-sm text-text-primary outline-none focus:border-accent-red"
       />
-      {error && <p className="text-sm text-accent-red">{error}</p>}
+      {error && <p className="text-sm text-accent-red">{tr(error)}</p>}
       <ul>
         {rows.map((row) => (
           <PriceRow key={`${row.uuid}:${row.manual ?? ''}`} row={row} onSaved={saved} />
         ))}
       </ul>
-      {!loading && rows.length === 0 && !error && <p className="text-sm text-text-secondary">Nothing here.</p>}
+      {!loading && rows.length === 0 && !error && <p className="text-sm text-text-secondary">{tr('Nothing here.')}</p>}
       <div className="flex items-center justify-between text-xs text-text-secondary">
-        <span>{loading ? 'Loading…' : `${rows.length} of ${total}`}</span>
+        <span>{loading ? tr('Loading…') : tr('{0} of {1}', rows.length, total)}</span>
         {!loading && rows.length < total && (
           <button type="button" className="underline-offset-2 hover:text-text-primary hover:underline" disabled={more}
             onClick={showMore}>
-            Show more
+            {tr('Show more')}
           </button>
         )}
       </div>

@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useRef, useState } from 'react';
 import type { OwnedSkin } from '../types';
 import { useLanguage } from '../context/useLanguage';
@@ -21,6 +22,7 @@ export default function SkinCollectionCard({
   subtitle?: React.ReactNode;
   action?: React.ReactNode;
 }) {
+  const tr = useText();
   const { localizedNames } = useLanguage();
   const color = tierColor(skin);
   const name = localizedName(skin.uuid, skin.name, localizedNames);
@@ -44,14 +46,14 @@ export default function SkinCollectionCard({
         ref={imageRef}
         onClick={() => canPreview && imageRef.current && setVideoOrigin(imageRef.current.getBoundingClientRect())}
         role={canPreview ? 'button' : undefined}
-        aria-label={canPreview ? `Preview ${name}` : undefined}
+        aria-label={canPreview ? tr('Preview {0}', name) : undefined}
         className="relative flex aspect-video items-center justify-center p-4"
         style={{ cursor: canPreview ? 'pointer' : 'default' }}
       >
         {skin.display_icon ? (
           <SkinImage src={shownIcon} alts={colorIndex > 0 ? undefined : skin.alt_icons} alt={name} loading="lazy" className="h-full w-full object-contain drop-shadow-lg transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-translate-y-0.5 group-hover:scale-105" />
         ) : (
-          <span className="text-sm text-text-secondary">No image</span>
+          <span className="text-sm text-text-secondary">{tr('No image')}</span>
         )}
         {colors.length > 1 && <ColorDots colors={colors} index={colorIndex} onChange={setColorIndex} />}
         {canPreview && (
@@ -72,7 +74,7 @@ export default function SkinCollectionCard({
           className="mt-1 inline-block rounded-sm px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white"
           style={{ backgroundColor: color }}
         >
-          {skin.content_tier_name}
+          {tr.tier(skin.content_tier_name)}
         </span>
         {isLimitedEdition(skin.name) && <LimitedBadge className="ml-1.5" />}
         {subtitle && <span className="ml-2 text-[11px] text-text-secondary">{subtitle}</span>}

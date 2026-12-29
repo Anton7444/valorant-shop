@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import CurrencyIcon from './CurrencyIcon';
 import SkinImage from './SkinImage';
 import { thumb } from '../api/client';
@@ -70,6 +71,7 @@ interface SkinCardProps {
 }
 
 export default function SkinCard({ skin, startRevealed = false, index = 0, discountedCost, discountPercent }: SkinCardProps) {
+  const tr = useText();
   const { localizedNames } = useLanguage();
   const metal = useMetalCards();
   const artBrightness = useBackgroundBrightness();
@@ -130,7 +132,7 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
               type="button"
               onClick={handleReveal}
               disabled={revealed}
-              aria-label="Click to reveal skin"
+              aria-label={tr('Click to reveal skin')}
               className={`no-press block w-full text-left [grid-area:1/1] ${revealed ? 'skin-cover-out' : ''}`}
               style={{ cursor: revealed ? 'default' : 'pointer' }}
             >
@@ -146,7 +148,7 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
                     <path d="M12 2L2 12l10 10 10-10L12 2z" />
                   </svg>
                   <span className="text-[11px] font-semibold uppercase tracking-widest text-text-secondary">
-                    Click to Reveal
+                    {tr('Click to Reveal')}
                   </span>
                 </div>
               </div>
@@ -174,7 +176,7 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
                 ref={imageWrapRef}
                 onClick={handleOpenVideo}
                 role={canPreview ? 'button' : undefined}
-                aria-label={canPreview ? `Preview ${name}` : undefined}
+                aria-label={canPreview ? tr('Preview {0}', name) : undefined}
                 className="relative flex aspect-video items-center justify-center p-4"
                 style={{ cursor: canPreview ? 'pointer' : 'default' }}
               >
@@ -206,7 +208,7 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
                     className="relative h-full w-full object-contain drop-shadow-lg transition-transform duration-500 ease-[cubic-bezier(0.34,1.56,0.64,1)] group-hover:-translate-y-0.5 group-hover:scale-105"
                   />
                 ) : (
-                  <div className="text-sm text-text-secondary">No image</div>
+                  <div className="text-sm text-text-secondary">{tr('No image')}</div>
                 )}
 
                 {skin.owned && (
@@ -214,7 +216,7 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
                     className="animate-purchased-fade pointer-events-none absolute inset-0 z-10 flex flex-col items-center justify-center gap-2"
                     style={{ background: 'rgba(10, 16, 24, 0.72)' }}
                     role="img"
-                    aria-label="Purchased"
+                    aria-label={tr('Purchased')}
                   >
                     <svg className="h-12 w-12" viewBox="0 0 56 56" fill="none">
                       <circle cx="28" cy="28" r="24" stroke="var(--color-accent-teal)" strokeOpacity="0.18" strokeWidth="2" />
@@ -241,7 +243,7 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
                       className="text-xs tracking-[0.35em] text-accent-teal"
                       style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 600 }}
                     >
-                      PURCHASED
+                      {tr('PURCHASED')}
                     </span>
                   </div>
                 )}
@@ -268,7 +270,7 @@ export default function SkinCard({ skin, startRevealed = false, index = 0, disco
                     className="mt-1 inline-block rounded-sm px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white"
                     style={{ backgroundColor: tierColor }}
                   >
-                    {skin.content_tier_name}
+                    {tr.tier(skin.content_tier_name)}
                   </span>
                   {isLimitedEdition(skin.name) && <LimitedBadge className="ml-1.5" />}
                 </div>

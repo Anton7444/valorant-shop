@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import {useEffect,useRef,useState} from 'react'
 import {getStoredToken,request} from '../api/client'
 import {Heart} from '../components/Heart'
@@ -7,6 +8,7 @@ type Pref={ids:string[],enabled:boolean,ready:boolean}
 const path='/api/account/wishlist'
 
 export function useWishlist(email?:string){
+  const tr = useText();
   const [items,setItems]=useState<Item[]>([])
   const [pref,setPref]=useState<Pref>()
   const [error,setError]=useState('')
@@ -47,14 +49,14 @@ export function useWishlist(email?:string){
   function star(id:string,name:string){
     if(!pref)return null
     const on=pref.ids.includes(id)
-    return <button type="button" aria-label={(on?'Remove ':'Favorite ')+name} aria-pressed={on}
+    return <button type="button" aria-label={(on?tr('Remove') + ' ':tr('Favorite') + ' ')+name} aria-pressed={on}
       onClick={()=>save({...pref,ids:on?pref.ids.filter(x=>x!==id):[id,...pref.ids]})}
-      title={(on?'Remove from favorites':'Add to favorites')}
+      title={(on?tr('Remove from favorites'):tr('Add to favorites'))}
       className="group absolute right-0.5 top-1 z-10 grid h-11 w-11 place-items-center rounded-lg focus-visible:outline-2 focus-visible:outline-accent-red">
       <span className={'grid h-8 w-8 place-items-center rounded-lg ring-1 ring-inset transition-colors motion-safe:group-active:scale-90 '+(on?'bg-[#321d29] text-[#ff5666] ring-accent-red/30':'bg-[#101722]/80 text-slate-200 ring-white/10 group-hover:text-[#ff6876] group-hover:ring-accent-red/40')}>
         <Heart filled={on} size={21}/>
       </span>
     </button>
   }
-  return {items,pref,error,busy,star,save}
+  return {items,pref,error:tr(error),busy,star,save}
 }

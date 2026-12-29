@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -13,6 +14,7 @@ import SkinCollectionCard from '../components/SkinCollectionCard';
 import CurrencyIcon from '../components/CurrencyIcon';
 
 export default function InventoryPage() {
+  const tr = useText();
   const { state, dispatch } = useAuth();
   const cn = state.puuid?.startsWith('cn:');
   const navigate = useNavigate();
@@ -61,17 +63,17 @@ export default function InventoryPage() {
       <main id="main" className="mx-auto max-w-6xl px-4 py-10">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">
-            {cn ? '掌瓦展示 · Showcase' : 'My skins'} {!loading && !error && <span className="text-text-secondary">({skins.length})</span>}
+            {cn ? tr('Companion showcase') : tr('My skins')} {!loading && !error && <span className="text-text-secondary">({skins.length})</span>}
           </h2>
           <SearchInput
             value={query}
             onChange={setQuery}
-            placeholder="Search skins..."
+            placeholder={tr('Search skins...')}
             className="rounded-sm border border-border bg-bg-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors placeholder:text-text-secondary/50 focus:border-accent-red"
           />
         </div>
 
-        {cn && <p className="mb-5 text-sm text-text-secondary">僅顯示目前角色在掌瓦展示的造型，可能不包含完整庫存。</p>}
+        {cn && <p className="mb-5 text-sm text-text-secondary">{tr('Only skins displayed in the companion app are shown. This may not be your full inventory.')}</p>}
         {!loading && !error && totals?.value_vp != null && (
           <div className="mb-6 grid grid-cols-3 gap-3 rounded-lg border border-border bg-bg-card p-3 text-center sm:text-left">
             <div>
@@ -80,7 +82,7 @@ export default function InventoryPage() {
                 className="mt-1 flex items-center justify-center gap-1.5 text-lg font-bold text-text-primary sm:justify-start"
                 title={
                   totals.estimated_count || totals.unpriced_count
-                    ? `${totals.estimated_count ?? 0} priced by edition, ${totals.unpriced_count ?? 0} without a price`
+                    ? tr('{0} priced by edition, {1} without a price', totals.estimated_count ?? 0, totals.unpriced_count ?? 0)
                     : undefined
                 }
               >
@@ -96,7 +98,7 @@ export default function InventoryPage() {
               </div>
             </div>
             <div>
-              <div className="text-[11px] uppercase tracking-wider text-text-secondary">{language === 'en-US' ? 'Skins' : language === 'zh-TW' ? '造型總數' : '皮肤总数'}</div>
+              <div className="text-[11px] uppercase tracking-wider text-text-secondary">{language === 'en-US' ? tr('Skins') : language === 'zh-TW' ? '造型總數' : '皮肤总数'}</div>
               <div className="mt-1 text-lg font-bold text-text-primary">{skins.length.toLocaleString()}</div>
             </div>
           </div>
@@ -126,11 +128,11 @@ export default function InventoryPage() {
           </>
         ) : error ? (
           <div className="space-y-3 py-20 text-center">
-            <p className="text-accent-red">{error}</p>
-            <button onClick={() => window.location.reload()} className="text-sm text-accent-teal underline">Retry</button>
+            <p className="text-accent-red">{tr(error)}</p>
+            <button onClick={() => window.location.reload()} className="text-sm text-accent-teal underline">{tr('Retry')}</button>
           </div>
         ) : filtered.length === 0 ? (
-          <p className="py-20 text-center text-text-secondary">{cn && !hasFilters ? '這個角色尚未展示造型。' : 'No skins found.'}</p>
+          <p className="py-20 text-center text-text-secondary">{cn && !hasFilters ? tr('This character has no showcased skins.') : tr('No skins found.')}</p>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
             {filtered.map((skin, index) => (

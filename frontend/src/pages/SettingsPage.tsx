@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import Wishlist from '../components/Wishlist';
 import { useEffect, useRef, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
@@ -60,6 +61,7 @@ const buttonClass =
 const REPO_URL = 'https://github.com/Anton7444/valorant-shop';
 
 function CommitRow({ label, commit, date, subject }: { label: string; commit: string | null; date?: string | null; subject?: string | null }) {
+  const tr = useText();
   const [copied, setCopied] = useState(false);
 
   async function copy() {
@@ -88,14 +90,19 @@ function CommitRow({ label, commit, date, subject }: { label: string; commit: st
             {commit.slice(0, 7)}
           </a>
           <button type="button" onClick={copy} className="text-xs text-text-secondary underline-offset-2 hover:text-text-primary hover:underline">
-            {copied ? 'Copied' : 'Copy full hash'}
+            {copied ? tr('Copied') : tr('Copy full hash')}
           </button>
-          {date && <span className="text-xs text-text-secondary/80">{new Date(date).toLocaleString()}</span>}
+          {date && <span className="text-xs text-text-secondary/80">{new Date(date).toLocaleString(tr.locale)}</span>}
         </div>
       ) : (
-        <div className="mt-1 text-sm text-text-secondary">unknown</div>
+        <div className="mt-1 text-sm text-text-secondary">{tr('unknown')}</div>
       )}
-      {subject && <div className="mt-0.5 truncate text-xs text-text-secondary/80">{subject}</div>}
+      {subject && (
+        <details className="mt-0.5 text-xs text-text-secondary/80">
+          <summary className="cursor-pointer">{tr('Commit message')}</summary>
+          <p className="mt-1 break-words">{subject}</p>
+        </details>
+      )}
     </div>
   );
 }
@@ -104,16 +111,17 @@ function CommitRow({ label, commit, date, subject }: { label: string; commit: st
 const SITE_LAUNCHED_AT = Date.parse('2026-09-18T17:30:20+10:00');
 
 function SiteUptime() {
+  const tr = useText();
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const timer = window.setInterval(() => setNow(Date.now()), 1000);
     return () => window.clearInterval(timer);
   }, []);
   const seconds = Math.max(0, Math.floor((now - SITE_LAUNCHED_AT) / 1000));
-  const part = (value: number, unit: string) => `${value} ${unit}${value === 1 ? '' : 's'}`;
+  const part = (value: number, unit: string) => tr.locale === 'en-US' ? `${value} ${unit}${value === 1 ? '' : 's'}` : `${value}${tr(unit)}`;
   return (
     <p className="mt-3 text-xs text-text-secondary/70">
-      This website has been running for{' '}
+      {tr('This website has been running for')}{' '}
       <span className="tabular-nums text-text-primary">
         {part(Math.floor(seconds / 86400), 'day')}, {part(Math.floor(seconds / 3600) % 24, 'hour')},{' '}
         {part(Math.floor(seconds / 60) % 60, 'minute')}, {part(seconds % 60, 'second')}
@@ -123,6 +131,7 @@ function SiteUptime() {
 }
 
 function AboutSection({ admin }: { admin: boolean }) {
+  const tr = useText();
   const frontendCommit = __APP_COMMIT__ || null;
   const [backend, setBackend] = useState<{ commit: string | null; date: string | null; subject: string | null } | null | 'error'>(null);
 
@@ -157,33 +166,34 @@ function AboutSection({ admin }: { admin: boolean }) {
   const inSync = frontendCommit && backendCommit ? frontendCommit === backendCommit : null;
 
   return (
-    <Section title="About" onTitleClick={onTitleClick} note={note}>
-      <CommitRow label="Website" commit={frontendCommit} date={__APP_COMMIT_DATE__ || null} subject={__APP_COMMIT_SUBJECT__ || null} />
-      <div className="text-xs text-text-secondary/70">Built {new Date(__APP_BUILT_AT__).toLocaleString()}</div>
+    <Section title={tr('About')} onTitleClick={onTitleClick} note={tr(note)}>
+      <CommitRow label={tr('Website')} commit={frontendCommit} date={__APP_COMMIT_DATE__ || null} subject={__APP_COMMIT_SUBJECT__ || null} />
+      <div className="text-xs text-text-secondary/70">{tr('Built')} {new Date(__APP_BUILT_AT__).toLocaleString(tr.locale)}</div>
       <div className="my-2 border-t border-border/60" />
       {backend === null ? (
-        <div className="py-2 text-sm text-text-secondary">Checking the server…</div>
+        <div className="py-2 text-sm text-text-secondary">{tr('Checking the server…')}</div>
       ) : backend === 'error' ? (
-        <div className="py-2 text-sm text-text-secondary">The server's version could not be read.</div>
+        <div className="py-2 text-sm text-text-secondary">{tr('The server\'s version could not be read.')}</div>
       ) : (
-        <CommitRow label="Server" commit={backend.commit} date={backend.date} subject={backend.subject} />
+        <CommitRow label={tr('Server')} commit={backend.commit} date={backend.date} subject={backend.subject} />
       )}
       {inSync !== null && (
         <p className={`mt-1 text-xs ${inSync ? 'text-accent-teal' : 'text-text-secondary'}`}>
           {inSync
-            ? 'The website and the server are on the same commit.'
-            : 'The website and the server are on different commits (one of them has not finished updating yet).'}
+            ? tr('The website and the server are on the same commit.')
+            : tr('The website and the server are on different commits (one of them has not finished updating yet).')}
         </p>
       )}
       <SiteUptime />
       <p className="mt-3 text-xs text-text-secondary/70">
-        Source code: <a href={REPO_URL} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-accent-red hover:underline">github.com/Anton7444/valorant-shop</a>
+        {tr('Source code:')} <a href={REPO_URL} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-accent-red hover:underline">github.com/Anton7444/valorant-shop</a>
       </p>
     </Section>
   );
 }
 
 export default function SettingsPage() {
+  const tr = useText();
   const { state, dispatch } = useAuth();
   const navigate = useNavigate();
   const account = state.account;
@@ -256,7 +266,7 @@ export default function SettingsPage() {
     <div className="min-h-dvh">
       <AppHeader />
       <main className="mx-auto max-w-2xl space-y-6 px-4 py-8">
-        <h1 className="font-display text-2xl uppercase tracking-[0.18em] text-text-primary">Settings</h1>
+        <h1 className="font-display text-2xl uppercase tracking-[0.18em] text-text-primary">{tr('Settings')}</h1>
 
         {message && (
           <p
@@ -265,20 +275,19 @@ export default function SettingsPage() {
               message.kind === 'ok' ? 'border-accent-teal/40 text-accent-teal' : 'border-accent-red/40 text-accent-red'
             }`}
           >
-            {message.text}
+            {tr(message.text)}
           </p>
         )}
 
-        <Section title="Account">
+        <Section title={tr('Account')}>
           {account ? (
             <div className="space-y-4">
               <p className="text-sm text-text-secondary">
-                Signed in with Google as <span className="text-text-primary">{account.email}</span>. Your settings and
-                wishlist sync across devices.
+                {tr('Signed in with Google as')} <span className="text-text-primary">{account.email}</span>{tr('. Your settings and wishlist sync across devices.')}
               </p>
               <div className="flex flex-wrap gap-3">
                 <button type="button" onClick={() => void handleSignOut()} className={buttonClass}>
-                  Sign out
+                  {tr('Sign out')}
                 </button>
                 {confirmDelete ? (
                   <>
@@ -288,28 +297,28 @@ export default function SettingsPage() {
                       onClick={() => void handleDelete()}
                       className="rounded-sm border border-accent-red bg-accent-red/15 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-accent-red disabled:opacity-50"
                     >
-                      Yes, delete everything
+                      {tr('Yes, delete everything')}
                     </button>
                     <button type="button" onClick={() => setConfirmDelete(false)} className={buttonClass}>
-                      Cancel
+                      {tr('Cancel')}
                     </button>
                   </>
                 ) : (
                   <button type="button" onClick={() => setConfirmDelete(true)} className={buttonClass}>
-                    Delete account
+                    {tr('Delete account')}
                   </button>
                 )}
               </div>
               {confirmDelete && (
                 <p className="text-xs leading-relaxed text-text-secondary/80">
-                  This deletes your account, all linked game accounts and stored sign-ins, your saved settings and signs out every device.
+                  {tr('This deletes your account, all linked game accounts and stored sign-ins, your saved settings and signs out every device.')}
                 </p>
               )}
             </div>
           ) : (
             <div className="space-y-3">
               <p className="text-sm text-text-secondary">
-                Sign in with Google to sync your settings and wishlist. You can then link several Riot or Tencent accounts.
+                {tr('Sign in with Google to sync your settings and wishlist. You can then link several Riot or Tencent accounts.')}
               </p>
               <GoogleSignIn onCredential={(c) => void handleGoogle(c)} busy={busy} />
             </div>
@@ -318,32 +327,32 @@ export default function SettingsPage() {
 
         {account && (
           <div id="game-accounts" ref={gameAccounts} className="scroll-mt-32">
-            <Section title="Linked game accounts" note={String(account.links.length)}>
+            <Section title={tr('Linked game accounts')} note={String(account.links.length)}>
               <GameAccounts key={account.email} account={account} />
             </Section>
           </div>
         )}
 
-        <Section title="Wishlist">{account ? <Wishlist key={account.email} email={account.email} linked={riotState === "linked" && account.links[0]?.provider === "riot"} /> : <p className="text-sm text-text-secondary">Sign in with Google to save skins and accessories and manage email alerts.</p>}</Section>
-        <Section title="Display">
+        <Section title={tr('Wishlist')}>{account ? <Wishlist key={account.email} email={account.email} linked={riotState === "linked" && account.links[0]?.provider === "riot"} /> : <p className="text-sm text-text-secondary">{tr('Sign in with Google to save skins and accessories and manage email alerts.')}</p>}</Section>
+        <Section title={tr('Display')}>
           <Toggle
-            label="Metal card effect"
-            hint="The shiny metallic look on skin cards."
+            label={tr('Metal card effect')}
+            hint={tr('The shiny metallic look on skin cards.')}
             checked={metal}
             onChange={(on) => toggle('metal_cards', on)}
           />
           <Toggle
-            label="Skin background art"
-            hint="Shows the skin's wallpaper or its collection's art behind the picture on store cards."
+            label={tr('Skin background art')}
+            hint={tr('Shows the skin\'s wallpaper or its collection\'s art behind the picture on store cards.')}
             checked={backgrounds}
             onChange={setSkinBackgrounds}
           />
           <div className="py-2">
             <label htmlFor="art-brightness" className="flex items-center justify-between text-sm text-text-primary">
-              <span>Background art brightness</span>
+              <span>{tr('Background art brightness')}</span>
               <span className="tabular-nums text-text-secondary">{brightness}%</span>
             </label>
-            <p className="mb-2 text-xs text-text-secondary">How bright the map pictures in match history and the wallpapers on store cards are.</p>
+            <p className="mb-2 text-xs text-text-secondary">{tr('How bright the map pictures in match history and the wallpapers on store cards are.')}</p>
             <input
               id="art-brightness"
               type="range"
@@ -356,24 +365,24 @@ export default function SettingsPage() {
             />
           </div>
           <Toggle
-            label="Load videos through the server"
-            hint="Plays skin videos via this site's server instead of directly. Turn on if videos do not load on your network."
+            label={tr('Load videos through the server')}
+            hint={tr('Plays skin videos via this site\'s server instead of directly. Turn on if videos do not load on your network.')}
             checked={viaServer}
             onChange={(on) => toggle('video_via_server', on)}
           />
           {!account && (
-            <p className="mt-2 text-xs text-text-secondary/70">These settings are saved in this browser. Sign in with Google to keep them on every device.</p>
+            <p className="mt-2 text-xs text-text-secondary/70">{tr('These settings are saved in this browser. Sign in with Google to keep them on every device.')}</p>
           )}
         </Section>
         {account?.admin && (
-          <Section title="Skin prices">
+          <Section title={tr('Skin prices')}>
             <PriceEditor />
           </Section>
         )}
-        <Section title="Don't click">
+        <Section title={tr('Don\'t click')}>
           <DontClick owner={!!account?.admin} />
         </Section>
-        <Section title="Storage">
+        <Section title={tr('Storage')}>
           <StorageSection />
         </Section>
 

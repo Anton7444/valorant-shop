@@ -1,3 +1,4 @@
+import { useText, type Translate } from '../context/useText';
 import { thumb } from '../api/client';
 import CurrencyIcon from './CurrencyIcon';
 import { useEffect, useRef, useState } from 'react';
@@ -13,16 +14,17 @@ interface BundleCardProps {
   bundle: Bundle;
 }
 
-function formatTime(totalSecs: number): string {
+function formatTime(totalSecs: number, tr: Translate): string {
   const d = Math.floor(totalSecs / 86400);
   const h = Math.floor((totalSecs % 86400) / 3600);
   const m = Math.floor((totalSecs % 3600) / 60);
   const s = totalSecs % 60;
-  if (d > 0) return `${d}d ${h}h ${m.toString().padStart(2, '0')}m`;
-  return `${h}h ${m.toString().padStart(2, '0')}m ${s.toString().padStart(2, '0')}s`;
+  if (d > 0) return tr('{0}d {1}h {2}m', d, h, m.toString().padStart(2, '0'));
+  return tr('{0}h {1}m {2}s', h, m.toString().padStart(2, '0'), s.toString().padStart(2, '0'));
 }
 
 export default function BundleCard({ bundle }: BundleCardProps) {
+  const tr = useText();
   const { localizedNames } = useLanguage();
   const bundleName = localizedName(bundle.uuid, bundle.name, localizedNames);
   const [remaining, setRemaining] = useState(bundle.duration_remaining_secs);
@@ -64,7 +66,7 @@ export default function BundleCard({ bundle }: BundleCardProps) {
             <circle cx="12" cy="12" r="10" />
             <polyline points="12 6 12 12 16 14" />
           </svg>
-          {formatTime(remaining)}
+          {formatTime(remaining, tr)}
         </div>
       </div>
 
@@ -105,7 +107,8 @@ export default function BundleCard({ bundle }: BundleCardProps) {
 }
 
 function BundleItemTile({ item, index }: { item: BundleItem; index: number }) {
-  const { localizedNames, language } = useLanguage();
+  const tr = useText();
+  const { localizedNames } = useLanguage();
   const name = localizedName(item.uuid, item.name, localizedNames);
   // What the item costs on its own. The bundle price can make it free (a knife that comes with the
   // bundle has a discounted price of 0), so the full price is shown when there is one.
@@ -127,14 +130,14 @@ function BundleItemTile({ item, index }: { item: BundleItem; index: number }) {
         ref={imageRef}
         onClick={() => canPreview && imageRef.current && setVideoOrigin(imageRef.current.getBoundingClientRect())}
         role={canPreview ? 'button' : undefined}
-        aria-label={canPreview ? `Preview ${name}` : undefined}
+        aria-label={canPreview ? tr('Preview {0}', name) : undefined}
         className="mb-2 h-16 w-full"
         style={{ cursor: canPreview ? 'pointer' : 'default' }}
       >
         {item.display_icon ? (
           <SkinImage loading="lazy" src={item.animation || item.display_icon} alts={item.alt_icons} alt={name} className="h-full w-full object-contain" />
         ) : (
-          <div className="flex h-full w-full items-center justify-center text-xs text-text-secondary">No image</div>
+          <div className="flex h-full w-full items-center justify-center text-xs text-text-secondary">{tr('No image')}</div>
         )}
       </div>
       <p className="line-clamp-1 text-center text-xs text-text-primary">{name}</p>
@@ -145,7 +148,7 @@ function BundleItemTile({ item, index }: { item: BundleItem; index: number }) {
             {itemPrice.toLocaleString()}
           </>
         ) : (
-          <span>{language === 'en-US' ? 'Included' : '附贈'}</span>
+          <span>{tr('Included')}</span>
         )}
       </div>
       {videoOrigin && canPreview && (

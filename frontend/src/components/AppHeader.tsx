@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useLayoutEffect, useRef } from 'react';
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
@@ -5,7 +6,7 @@ import { useLanguage } from '../context/useLanguage';
 import * as api from '../api/client';
 import type { Wallet } from '../types';
 import WalletDisplay from './WalletDisplay';
-import LanguageSwitch from './LanguageSwitch';
+import { ShopLanguageSwitch } from './LanguageSwitch';
 import ScrollFade from './ScrollFade';
 import NavMore from './NavMore';
 import AccountSwitcher from './AccountSwitcher';
@@ -35,9 +36,10 @@ const PRIMARY_PATHS = ['/shop', '/inventory', '/profile', '/battlepass'];
 let lastIndicator: { left: number; width: number } | null = null;
 
 export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
+  const tr = useText();
   const { state, dispatch } = useAuth();
   const navigate = useNavigate();
-  const { language, setLanguage } = useLanguage();
+  const { language } = useLanguage();
   const t = headerText[language];
   const { pathname } = useLocation();
   const loggedIn = state.sessionValid;
@@ -106,7 +108,7 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
           </button>
         </h1>
         <ScrollFade className="min-w-0 flex-1 [scrollbar-width:none] @max-[980px]/header:order-last @max-[980px]/header:basis-full [&::-webkit-scrollbar]:hidden">
-          <nav ref={navRef} aria-label="Main" className="relative flex w-max items-center gap-1 @max-[640px]/header:min-w-full @max-[640px]/header:gap-0">
+          <nav ref={navRef} aria-label={tr('Main')} className="relative flex w-max items-center gap-1 @max-[640px]/header:min-w-full @max-[640px]/header:gap-0">
             <span
               ref={indicatorRef}
               aria-hidden="true"
@@ -142,16 +144,7 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
               <WalletDisplay wallet={wallet} />
             </div>
           )}
-          <LanguageSwitch
-            label="Game content and email language"
-            value={language}
-            onChange={setLanguage}
-            options={[
-              { value: 'en-US', label: 'EN' },
-              { value: 'zh-TW', label: '繁中' },
-              { value: 'zh-CN', label: '简中' },
-            ]}
-          />
+          <ShopLanguageSwitch />
           {loggedIn && <AccountSwitcher onLogout={handleLogout} />}
           <NavLink
             to="/settings"

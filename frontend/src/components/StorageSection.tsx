@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   CACHE_CHANGED,
@@ -38,6 +39,7 @@ function Toggle({ label, hint, checked, onChange }: { label: string; hint: strin
 
 /** Settings > Storage: what is kept on this device (pictures and videos), with delete controls. */
 export default function StorageSection() {
+  const tr = useText();
   const [entries, setEntries] = useState<CachedEntry[] | null>(null);
   const [images, setImages] = useState(imageCachingOn);
   const [videos, setVideos] = useState(videoCachingOn);
@@ -92,7 +94,7 @@ export default function StorageSection() {
   }
 
   if (!cacheSupported()) {
-    return <p className="text-sm text-text-secondary">This browser cannot keep files on the device (or it is blocked), so everything loads from the internet each time.</p>;
+    return <p className="text-sm text-text-secondary">{tr('This browser cannot keep files on the device (or it is blocked), so everything loads from the internet each time.')}</p>;
   }
 
   const total = imageBytes + videoBytes;
@@ -100,8 +102,8 @@ export default function StorageSection() {
   return (
     <div>
       <Toggle
-        label="Keep pictures on this device"
-        hint="Agents, skins, cards and the like are saved the first time you see them, so later visits show them at once and use no data."
+        label={tr('Keep pictures on this device')}
+        hint={tr('Agents, skins, cards and the like are saved the first time you see them, so later visits show them at once and use no data.')}
         checked={images}
         onChange={(on) => {
           setImages(on);
@@ -109,8 +111,8 @@ export default function StorageSection() {
         }}
       />
       <Toggle
-        label="Keep videos I watch"
-        hint={`Skin videos are saved after they start playing, so they start straight away next time. Up to ${Math.round(VIDEO_CAP_BYTES / MB)} MB; the oldest are removed first.`}
+        label={tr('Keep videos I watch')}
+        hint={tr('Skin videos are saved after they start playing, so they start straight away next time. Up to {0} MB; the oldest are removed first.', Math.round(VIDEO_CAP_BYTES / MB))}
         checked={videos}
         onChange={(on) => {
           setVideos(on);
@@ -120,13 +122,13 @@ export default function StorageSection() {
 
       <div className="mt-3 flex flex-wrap items-baseline justify-between gap-2 border-t border-border/60 pt-3">
         <span className="text-sm text-text-primary">
-          Stored on this device: {entries === null ? '…' : formatSize(total)}
+          {tr('Stored on this device:')} {entries === null ? '…' : formatSize(total)}
         </span>
         {entries !== null && total > 0 && (
           <span className="text-xs">
             {confirmClear ? (
               <>
-                <span className="mr-2 text-text-secondary">Delete everything?</span>
+                <span className="mr-2 text-text-secondary">{tr('Delete everything?')}</span>
                 <button
                   type="button"
                   disabled={busy}
@@ -136,37 +138,37 @@ export default function StorageSection() {
                   })}
                   className="mr-3 text-accent-red underline-offset-2 hover:underline"
                 >
-                  Yes, delete
+                  {tr('Yes, delete')}
                 </button>
                 <button type="button" onClick={() => setConfirmClear(false)} className={rowButton}>
-                  Cancel
+                  {tr('Cancel')}
                 </button>
               </>
             ) : (
               <button type="button" disabled={busy} onClick={() => setConfirmClear(true)} className={rowButton}>
-                Clear everything
+                {tr('Clear everything')}
               </button>
             )}
           </span>
         )}
       </div>
 
-      {entries !== null && total === 0 && <p className="mt-2 text-xs text-text-secondary/70">Nothing is stored yet.</p>}
+      {entries !== null && total === 0 && <p className="mt-2 text-xs text-text-secondary/70">{tr('Nothing is stored yet.')}</p>}
 
       {imageGroups.length > 0 && (
         <div className="mt-4">
-          <h3 className="mb-1 text-[11px] uppercase tracking-widest text-text-secondary">Pictures · {formatSize(imageBytes)}</h3>
+          <h3 className="mb-1 text-[11px] uppercase tracking-widest text-text-secondary">{tr('Pictures ·')} {formatSize(imageBytes)}</h3>
           <ul className="divide-y divide-border/50">
             {imageGroups.map(([category, group]) => (
               <li key={category} className="flex items-center justify-between gap-3 py-1.5 text-sm">
                 <span className="min-w-0 truncate text-text-primary">
-                  {category}
+                  {tr(category)}
                   <span className="ml-2 text-xs text-text-secondary">
                     {group.urls.length} · {formatSize(group.size)}
                   </span>
                 </span>
                 <button type="button" disabled={busy} onClick={() => run(() => deleteEntries(group.urls))} className={rowButton}>
-                  Delete
+                  {tr('Delete')}
                 </button>
               </li>
             ))}
@@ -177,20 +179,20 @@ export default function StorageSection() {
       {videoList.length > 0 && (
         <div className="mt-4">
           <div className="mb-1 flex items-baseline justify-between gap-3">
-            <h3 className="text-[11px] uppercase tracking-widest text-text-secondary">Videos · {formatSize(videoBytes)}</h3>
+            <h3 className="text-[11px] uppercase tracking-widest text-text-secondary">{tr('Videos ·')} {formatSize(videoBytes)}</h3>
             <button type="button" disabled={busy} onClick={() => run(() => clearAll('video'))} className={rowButton}>
-              Delete all videos
+              {tr('Delete all videos')}
             </button>
           </div>
           <ul className="divide-y divide-border/50">
             {videoList.map((video) => (
               <li key={video.url} className="flex items-center justify-between gap-3 py-1.5 text-sm">
                 <span className="min-w-0 truncate text-text-primary" title={video.url}>
-                  {video.label || 'Skin video'}
+                  {video.label || tr('Skin video')}
                   <span className="ml-2 text-xs text-text-secondary">{formatSize(video.size)}</span>
                 </span>
                 <button type="button" disabled={busy} onClick={() => run(() => deleteEntries([video.url]))} className={rowButton}>
-                  Delete
+                  {tr('Delete')}
                 </button>
               </li>
             ))}

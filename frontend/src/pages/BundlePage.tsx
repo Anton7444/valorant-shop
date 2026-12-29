@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import * as api from '../api/client';
@@ -14,6 +15,7 @@ type Tab = 'featured' | 'history';
 const PAGE = 24;
 
 function HistoryCard({ bundle }: { bundle: BundleHistoryEntry }) {
+  const tr = useText();
   const { localizedNames } = useLanguage();
   const name = localizedName(bundle.uuid, bundle.name, localizedNames);
   return (
@@ -25,14 +27,14 @@ function HistoryCard({ bundle }: { bundle: BundleHistoryEntry }) {
         {bundle.image ? (
           <RetryImage src={api.thumb(bundle.image, 480)} alt={name} className="h-full w-full object-contain" />
         ) : (
-          <span className="text-xs text-text-secondary">No image</span>
+          <span className="text-xs text-text-secondary">{tr('No image')}</span>
         )}
       </div>
       <div className="p-3">
         <h3 className="truncate text-sm text-text-primary" style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 600 }}>
           {name}
         </h3>
-        {bundle.sub_text && <p className="text-[11px] uppercase tracking-wider text-text-secondary">{bundle.sub_text}</p>}
+        {bundle.sub_text && <p className="text-[11px] uppercase tracking-wider text-text-secondary">{localizedNames['subtitle:' + bundle.uuid.toLowerCase()] || bundle.sub_text}</p>}
         {(() => {
           const tiles = [
             ...bundle.items.map((item) => ({ id: item.uuid, name: item.name, icon: item.display_icon })),
@@ -58,6 +60,7 @@ function HistoryCard({ bundle }: { bundle: BundleHistoryEntry }) {
 // Public page: the featured bundle (the last one a signed-in player loaded, so no login is needed to
 // look at it) and every bundle ever released.
 export default function BundlePage() {
+  const tr = useText();
   const { language, localizedNames } = useLanguage();
   const [searchParams] = useSearchParams();
   const [tab, setTab] = useState<Tab>(searchParams.get('tab') === 'history' ? 'history' : 'featured');
@@ -107,9 +110,9 @@ export default function BundlePage() {
 
       <main id="main" className="mx-auto max-w-6xl px-4 py-10">
         <div className="mb-6 flex flex-wrap items-center gap-3">
-          <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">{label('Bundles', '套裝', '套装')}</h2>
+          <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">{label('Bundles', '組合包', '套装')}</h2>
           <div className="flex gap-2" role="tablist">
-            {([['featured', label('On sale now', '當前上架', '当前上架')], ['history', label('All bundles', '歷史套裝', '历史套装')]] as const).map(([id, text]) => (
+            {([['featured', label('On sale now', '當前上架', '当前上架')], ['history', label('All bundles', '歷史組合包', '历史套装')]] as const).map(([id, text]) => (
               <button
                 key={id}
                 type="button"
@@ -130,11 +133,10 @@ export default function BundlePage() {
           loading ? (
             <BundleSkeleton />
           ) : error ? (
-            <p className="py-20 text-center text-accent-red">{error}</p>
+            <p className="py-20 text-center text-accent-red">{tr(error)}</p>
           ) : bundles.length === 0 ? (
             <p className="mx-auto max-w-md py-20 text-center text-sm leading-relaxed text-text-secondary">
-              The featured bundle isn't available right now. It shows up here after anyone signs in and
-              opens the store.
+              {tr('The featured bundle isn\'t available right now. It shows up here after anyone signs in and opens the store.')}
             </p>
           ) : (
             <div className="space-y-4">
@@ -144,7 +146,7 @@ export default function BundlePage() {
             </div>
           )
         ) : historyError ? (
-          <p className="py-20 text-center text-accent-red">{historyError}</p>
+          <p className="py-20 text-center text-accent-red">{tr(historyError)}</p>
         ) : !history ? (
           <BundleSkeleton />
         ) : (
@@ -156,10 +158,10 @@ export default function BundlePage() {
                   setQuery(v);
                   setShown(PAGE);
                 }}
-                placeholder={label('Search bundles...', '搜尋套裝...', '搜索套装...')}
+                placeholder={label('Search bundles...', '搜尋組合包...', '搜索套装...')}
                 className="rounded-sm border border-border bg-bg-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors placeholder:text-text-secondary/50 focus:border-accent-red"
               />
-              <span className="text-xs text-text-secondary">{filtered.length} {label('bundles', '個套裝', '个套装')}</span>
+              <span className="text-xs text-text-secondary">{filtered.length} {label('bundles', '個組合包', '个套装')}</span>
             </div>
             <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {main.slice(0, shown).map((bundle) => (

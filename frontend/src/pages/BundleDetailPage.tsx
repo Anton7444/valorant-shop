@@ -1,3 +1,4 @@
+import { useText } from '../context/useText';
 import { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import * as api from '../api/client';
@@ -10,6 +11,7 @@ import { useLanguage } from '../context/useLanguage';
 import { localizedName } from '../context/languageNames';
 
 export default function BundleDetailPage() {
+  const tr = useText();
   const { uuid = '' } = useParams();
   const { language, localizedNames } = useLanguage();
   const [bundle, setBundle] = useState<BundleDetail | null>(null);
@@ -32,11 +34,11 @@ export default function BundleDetailPage() {
       <AppHeader />
       <main id="main" className="mx-auto max-w-6xl px-4 py-8">
         <Link to="/bundle?tab=history" className="text-xs uppercase tracking-widest text-text-secondary transition-colors hover:text-accent-red">
-          ← {label('All bundles', '歷史套裝', '历史套装')}
+          ← {label('All bundles', '歷史組合包', '历史套装')}
         </Link>
 
         {error ? (
-          <p className="py-20 text-center text-accent-red">{error}</p>
+          <p className="py-20 text-center text-accent-red">{tr(error)}</p>
         ) : !bundle ? (
           <div className="mt-6 aspect-video max-h-[420px] animate-pulse rounded-lg bg-bg-card" />
         ) : (
@@ -52,11 +54,11 @@ export default function BundleDetailPage() {
               )}
               <div className="p-5">
                 <h2 className="font-display text-2xl uppercase tracking-[0.12em] text-text-primary">{name}</h2>
-                {bundle.sub_text && <p className="mt-1 text-xs uppercase tracking-widest text-text-secondary">{bundle.sub_text}</p>}
-                {bundle.description && <p className="mt-3 max-w-3xl text-sm leading-relaxed text-text-secondary">{bundle.description}</p>}
+                {bundle.sub_text && <p className="mt-1 text-xs uppercase tracking-widest text-text-secondary">{localizedNames['subtitle:' + bundle.uuid.toLowerCase()] || bundle.sub_text}</p>}
+                {bundle.description && <p className="mt-3 max-w-3xl text-sm leading-relaxed text-text-secondary">{localizedNames['description:' + bundle.uuid.toLowerCase()] || bundle.description}</p>}
                 {bundle.total_price != null && (
                   <p className="mt-3 flex items-center gap-1.5 text-sm text-text-primary">
-                    <span className="text-text-secondary">{label('Skins total', '皮膚合計', '皮肤合计')}</span>
+                    <span className="text-text-secondary">{label('Skins total', '造型合計', '皮肤合计')}</span>
                     <CurrencyIcon kind="vp" className="h-5 w-5" />
                     <span className="font-bold tabular-nums">
                       {bundle.total_estimated ? '≈ ' : ''}{bundle.all_priced ? '' : '≥ '}
@@ -92,7 +94,7 @@ export default function BundleDetailPage() {
               <p className="mt-8 text-center text-sm text-text-secondary">
                 {label(
                   'The game data lists no skins for this pack (it may hold accessories or be a team capsule).',
-                  '遊戲資料沒有列出這個套裝的皮膚（可能是配件包或戰隊膠囊）。',
+                  '遊戲資料沒有列出這個組合包的造型（可能是配件包或戰隊膠囊）。',
                   '游戏数据没有列出这个套装的皮肤（可能是配件包或战队胶囊）。',
                 )}
               </p>
@@ -107,7 +109,7 @@ export default function BundleDetailPage() {
                         {a.animation || a.display_icon ? (
                           <img
                             src={a.animation || api.thumb(a.display_icon, 480)}
-                            alt={a.name}
+                            alt={localizedName(a.uuid, a.name, localizedNames)}
                             loading="lazy"
                             decoding="async"
                             className="max-h-full max-w-full object-contain"

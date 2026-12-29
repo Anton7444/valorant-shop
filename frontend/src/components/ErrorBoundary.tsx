@@ -1,3 +1,5 @@
+import { LanguageContext } from '../context/languageContextDef';
+import { translations } from '../context/translate';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 interface Props {
@@ -23,7 +25,11 @@ export default class ErrorBoundary extends Component<Props, State> {
     console.error('ErrorBoundary caught:', error, info.componentStack);
   }
 
+  static contextType = LanguageContext;
+  declare context: React.ContextType<typeof LanguageContext>;
+
   render() {
+    const tr = translations[this.context?.language ?? 'en-US'];
     if (this.state.hasError) {
       return (
         <div className="flex min-h-svh items-center justify-center bg-bg-primary px-4">
@@ -32,10 +38,10 @@ export default class ErrorBoundary extends Component<Props, State> {
               className="mb-2 text-3xl tracking-wider text-accent-red"
               style={{ fontFamily: "'Oswald', sans-serif", fontWeight: 700 }}
             >
-              SOMETHING WENT WRONG
+              {tr('SOMETHING WENT WRONG')}
             </h1>
             <p className="mb-6 text-sm text-text-secondary">
-              {this.state.error?.message || 'An unexpected error occurred.'}
+              {tr('An unexpected error occurred.')}
             </p>
             <button
               onClick={() => {
@@ -45,7 +51,7 @@ export default class ErrorBoundary extends Component<Props, State> {
               className="rounded bg-accent-red px-6 py-2.5 text-sm font-bold uppercase tracking-widest text-white transition-all hover:brightness-110"
               style={{ fontFamily: "'Oswald', sans-serif" }}
             >
-              BACK TO LOGIN
+              {tr('BACK TO LOGIN')}
             </button>
           </div>
         </div>

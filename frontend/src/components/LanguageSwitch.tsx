@@ -1,3 +1,5 @@
+import { useLanguage } from '../context/useLanguage';
+import { useText } from '../context/useText';
 import { useRovingArrows } from '../hooks/useRovingArrows';
 
 type Option<T extends string> = { value: T; label: string };
@@ -49,5 +51,22 @@ export default function LanguageSwitch<T extends string>({
         </button>
       ))}
     </div>
+  );
+}
+
+export function ShopLanguageSwitch() {
+  const { language, setLanguage } = useLanguage();
+  const tr = useText();
+  return (
+    <LanguageSwitch
+      label={tr('Game content and email language')}
+      value={language}
+      onChange={setLanguage}
+      options={[
+        { value: 'en-US', label: 'EN' },
+        { value: 'zh-TW', label: '繁中' },
+        { value: 'zh-CN', label: '简中' },
+      ]}
+    />
   );
 }
