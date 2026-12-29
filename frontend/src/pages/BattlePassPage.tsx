@@ -87,6 +87,11 @@ export default function BattlePassPage() {
               ))}
             </div>
           </div>
+        ) : error === 'Battle pass data is not yet available for CN accounts.' || error === 'No battle pass found for this account.' ? (
+          <section className="rounded-lg border border-border bg-bg-card p-6">
+            <h2 className="font-display text-xl uppercase tracking-widest">{tr('Battle pass')}</h2>
+            <p className="mt-3 text-sm text-text-secondary">{tr(error)}</p>
+          </section>
         ) : error ? (
           <div className="flex flex-col items-center gap-4 py-20">
             <p className="text-accent-red">{tr(error)}</p>

@@ -66,7 +66,7 @@ export default function ShopPage() {
       if (!puuid.startsWith('cn:')) void api.getWallet().then((balance) => {
         if (current()) setWallet(balance);
       }).catch(() => {});
-      if (!puuid.startsWith('cn:')) void api.getBundles().then((res) => {
+      void api.getBundles().then((res) => {
         if (current()) setBundles(res.bundles);
       }).catch(() => {});
 
@@ -190,7 +190,10 @@ export default function ShopPage() {
             {/* Featured Bundle */}
             {bundles.length > 0 && (
               <section>
-                <SectionHeading>{tr('Featured bundle')}</SectionHeading>
+                <SectionHeading>
+                  {tr('Featured bundle')}
+                  {puuid.startsWith('cn:') && <span className="ml-2 text-xs tracking-normal text-text-secondary">{tr('Global preview')}</span>}
+                </SectionHeading>
                 <div className="space-y-4">
                   {bundles.map((bundle) => (
                     <BundleCard key={bundle.uuid} bundle={bundle} />

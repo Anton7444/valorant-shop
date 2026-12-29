@@ -139,7 +139,7 @@ export interface AgentInfo {
   uuid: string;
   name: string;
   icon: string;
-  owned: boolean;
+  owned: boolean | null;
   role: string;
   role_icon?: string;
 }

@@ -43,11 +43,9 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
   const t = headerText[language];
   const { pathname } = useLocation();
   const loggedIn = state.sessionValid;
-  const cn = state.puuid?.startsWith('cn:');
-  const visibleItems = NAV_ITEMS.filter((item) =>
-    loggedIn ? !(cn && item.to === '/battlepass') : PUBLIC_PATHS.includes(item.to),
-  ).map((item) => ({ ...item, label: t.pages[item.label] }));
-  const primary = (path: string) => PRIMARY_PATHS.includes(path) || (cn && path === '/accessories');
+  const visibleItems = NAV_ITEMS.filter((item) => loggedIn || PUBLIC_PATHS.includes(item.to))
+    .map((item) => ({ ...item, label: t.pages[item.label] }));
+  const primary = (path: string) => PRIMARY_PATHS.includes(path);
   const navItems = loggedIn ? visibleItems.filter((item) => primary(item.to)) : visibleItems;
   const moreItems = loggedIn ? visibleItems.filter((item) => !primary(item.to)) : [];
   const navRef = useRovingArrows<HTMLElement>();
@@ -85,7 +83,7 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
       cancelAnimationFrame(frame);
       observer.disconnect();
     };
-  }, [pathname, loggedIn, navRef, language, cn]);
+  }, [pathname, loggedIn, navRef, language]);
 
   async function handleLogout() {
     await api.logout().catch(() => {});
