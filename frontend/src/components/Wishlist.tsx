@@ -9,7 +9,7 @@ export default function Wishlist({email,linked}:{email:string,linked:boolean}){
     {pref && <>
       <Link to="/catalog?favorites=1" className="ml-3 inline-flex items-center gap-2 py-2 text-text-primary"><span className="text-accent-red"><Heart/></span> Favorites ({pref.ids.length})</Link>
       <label className="flex items-center gap-3"><input type="checkbox" checked={pref.enabled} onChange={e=>save({...pref,enabled:e.target.checked})}/> Email {email} when a favorite appears {busy && '…'}</label>
-      {!linked && <p>Link your Riot account to enable background checks.</p>}
+      {!linked && <p>Background checks follow your active Riot account. Select a linked Riot account to enable them.</p>}
       {!pref.ready && <p className="text-xs text-amber-300">Automatic email alerts are currently paused sitewide. You can still save your preferences.</p>}
     </>}
     {error && <p role="alert">{error}</p>}

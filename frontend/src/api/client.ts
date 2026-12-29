@@ -20,17 +20,26 @@ import type {
 const BASE_URL = import.meta.env.VITE_API_URL ?? '';
 const TOKEN_KEY = 'session_token';
 
+let activeLink: string | null = null;
+
+export function setActiveLink(id: string | null) {
+  if (activeLink && id !== activeLink) initialShop = null;
+  activeLink = id;
+}
+
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
 
 export function storeToken(token: string): void {
   initialShop = null;
+  activeLink = null;
   localStorage.setItem(TOKEN_KEY, token);
 }
 
 export function clearToken(): void {
   initialShop = null;
+  activeLink = null;
   localStorage.removeItem(TOKEN_KEY);
 }
 
@@ -52,12 +61,18 @@ export async function request<T>(path: string, options?: RequestInit): Promise<T
     headers['Authorization'] = `Bearer ${token}`;
   }
 
+  if (activeLink && /^\/api\/(store\/|profile|account\/seen)/.test(path)) {
+    headers['X-Game-Link'] = activeLink;
+  }
   const res = await fetch(`${BASE_URL}${path}`, {
     headers,
     ...options,
   });
   if (!res.ok) {
     const body = await res.json().catch(() => ({}));
+    if (res.status === 409 && ['game_changed', 'game_expired', 'riot_expired', 'riot_not_linked'].includes(body.detail)) {
+      window.dispatchEvent(new Event('game-sync'));
+    }
     throw new RequestError(res.status, body.detail ?? `Request failed: ${res.status}`);
   }
   return res.json();
@@ -100,15 +115,25 @@ export interface AccountActionResponse {
   error?: string;
 }
 
-/** Link (or replace) the Riot login of the signed-in Google account from exported cookies. */
-export function linkRiot(cookies: string): Promise<AccountActionResponse> {
+function changeLink(path: string, body: object): Promise<AccountActionResponse> {
   initialShop = null;
-  return request('/api/account/riot', { method: 'POST', body: JSON.stringify({ cookies }) });
+  return request('/api/account/' + path, { method: 'POST', body: JSON.stringify(body) });
 }
 
-export function unlinkRiot(): Promise<AccountActionResponse> {
-  initialShop = null;
-  return request('/api/account/riot/unlink', { method: 'POST' });
+export function linkRiot(cookies: string, label: string) {
+  return changeLink('riot', { cookies, label });
+}
+
+export function linkGame(session_token: string, label: string) {
+  return changeLink('links', { session_token, label });
+}
+
+export function selectGame(link_id: string) {
+  return changeLink('links/select', { link_id });
+}
+
+export function unlinkGame(link_id: string) {
+  return changeLink('links/unlink', { link_id });
 }
 
 export function saveAccountSettings(patch: Partial<AccountSettings>): Promise<AccountInfo> {
@@ -230,6 +255,7 @@ export async function getDailyStore(): Promise<DailyStoreResponse> {
   initialShop = null;
   if (first && first.token === getStoredToken()) {
     const { data, received } = await first.daily;
+    if ((data.link_id ?? null) !== activeLink) return request('/api/store/daily?preview=true');
     const age = Math.floor((Date.now() - received) / 1000);
     if (age === 0 || (age > 0 && age < Math.min(30, data.seconds_remaining))) {
       return { ...data, seconds_remaining: data.seconds_remaining - age };

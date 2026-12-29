@@ -13,7 +13,8 @@ import SkinCollectionCard from '../components/SkinCollectionCard';
 import CurrencyIcon from '../components/CurrencyIcon';
 
 export default function InventoryPage() {
-  const { dispatch } = useAuth();
+  const { state, dispatch } = useAuth();
+  const cn = state.puuid?.startsWith('cn:');
   const navigate = useNavigate();
   const { localizedNames, language } = useLanguage();
   const [skins, setSkins] = useState<OwnedSkin[]>([]);
@@ -60,7 +61,7 @@ export default function InventoryPage() {
       <main id="main" className="mx-auto max-w-6xl px-4 py-10">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">
-            My skins {!loading && !error && <span className="text-text-secondary">({skins.length})</span>}
+            {cn ? '掌瓦展示 · Showcase' : 'My skins'} {!loading && !error && <span className="text-text-secondary">({skins.length})</span>}
           </h2>
           <SearchInput
             value={query}
@@ -70,6 +71,7 @@ export default function InventoryPage() {
           />
         </div>
 
+        {cn && <p className="mb-5 text-sm text-text-secondary">僅顯示目前角色在掌瓦展示的造型，可能不包含完整庫存。</p>}
         {!loading && !error && totals?.value_vp != null && (
           <div className="mb-6 grid grid-cols-3 gap-3 rounded-lg border border-border bg-bg-card p-3 text-center sm:text-left">
             <div>
@@ -123,9 +125,12 @@ export default function InventoryPage() {
             <CardGridSkeleton />
           </>
         ) : error ? (
-          <p className="py-20 text-center text-accent-red">{error}</p>
+          <div className="space-y-3 py-20 text-center">
+            <p className="text-accent-red">{error}</p>
+            <button onClick={() => window.location.reload()} className="text-sm text-accent-teal underline">Retry</button>
+          </div>
         ) : filtered.length === 0 ? (
-          <p className="py-20 text-center text-text-secondary">No skins found.</p>
+          <p className="py-20 text-center text-text-secondary">{cn && !hasFilters ? '這個角色尚未展示造型。' : 'No skins found.'}</p>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
             {filtered.map((skin, index) => (

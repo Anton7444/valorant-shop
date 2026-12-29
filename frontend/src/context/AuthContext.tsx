@@ -3,6 +3,7 @@ import {
   useContext,
   useEffect,
   useReducer,
+  useLayoutEffect,
   useState,
   type Dispatch,
   type ReactNode,
@@ -97,6 +98,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { active = false; };
   }, []);
 
+  useLayoutEffect(() => {
+    api.setActiveLink(state.account?.active_id ?? null);
+  }, [state.account]);
+
+  // A Google selection is shared. Recheck on return and while this tab is visible.
+  useEffect(() => {
+    const account = state.account;
+    const token = api.getStoredToken();
+    if (!account || !token) return;
+    let disposed = false;
+    let pending = false;
+    async function sync() {
+      if (pending || document.hidden) return;
+      pending = true;
+      try {
+        const result = await api.checkSession();
+        if (disposed || token !== api.getStoredToken()) return;
+        if (!result.valid) dispatch({ type: 'LOGOUT' });
+        else if (result.account && (account?.active_id !== result.account.active_id ||
+          JSON.stringify(account?.links) !== JSON.stringify(result.account.links))) {
+          dispatch({ type: 'ACCOUNT_UPDATED', account: result.account });
+        }
+      } catch {
+        // Keep the current page on transient failures and retry at the next check.
+      } finally {
+        pending = false;
+      }
+    }
+    const timer = window.setInterval(sync, 15000);
+    window.addEventListener('focus', sync);
+    window.addEventListener('game-sync', sync);
+    document.addEventListener('visibilitychange', sync);
+    return () => {
+      disposed = true;
+      window.clearInterval(timer);
+      window.removeEventListener('focus', sync);
+      window.removeEventListener('game-sync', sync);
+      document.removeEventListener('visibilitychange', sync);
+    };
+  }, [state.account]);
+
   // Remember every signed-in account so the header can switch between them. Riot logins are named
   // after the player (and show their equipped card) once the profile service has answered.
   useEffect(() => {
@@ -107,7 +149,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (account) {
       saveAccount({
         token, kind: 'google', key: `g:${account.email}`, label: account.name || account.email,
-        detail: known?.detail?.includes('#') ? known.detail : account.email, picture: account.picture ?? undefined,
+        detail: account.email, picture: account.picture ?? undefined,
       });
     } else if (puuid) {
       const isCn = puuid.startsWith('cn:');
@@ -120,12 +162,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
     }
     const isCn = Boolean(puuid?.startsWith('cn:'));
-    const named = !isCn && known && (known.detail.includes('#') || (known.kind === 'riot' && !known.label.startsWith('Riot ')));
+    const named = !account && !isCn && known && (known.detail.includes('#') || (known.kind === 'riot' && !known.label.startsWith('Riot ')));
     if (named || (account && account.riot.state !== 'linked')) return;
+    let disposed = false;
     api.getIdentity().then((id) => {
-      if (api.getStoredToken() !== token || !id.game_name) return;
+      if (disposed || api.getStoredToken() !== token || !id.game_name) return;
       const riotName = `${id.game_name}${id.tag_line ? `#${id.tag_line}` : ''}`;
       if (account) {
+        if (!isCn && !account.links[0]?.label) window.dispatchEvent(new Event('game-sync'));
         saveAccount({
           token, kind: 'google', key: `g:${account.email}`, label: account.name || account.email,
           detail: `${account.email} · ${riotName}`, picture: account.picture ?? undefined,
@@ -137,6 +181,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         });
       }
     }).catch(() => {});
+    return () => { disposed = true; };
   }, [state]);
 
   // Logging in from another tab (the Riot login helper finishes in a new tab)

@@ -298,7 +298,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
   const me = match.players.find((p) => p.is_me);
   // Modes without round wins (e.g. Ability Draft Arena) report 0:0 for everyone.
   const noRounds = match.rounds_won === 0 && match.rounds_lost === 0;
-  const result = noRounds ? 'Match' : match.won === true ? 'Win' : match.won === false ? 'Loss' : 'Draw';
+  const result = noRounds || (match.won === null && match.rounds_won === null) ? 'Match' : match.won === true ? 'Win' : match.won === false ? 'Loss' : 'Draw';
   const color =
     match.won === true ? 'var(--color-accent-teal)' : match.won === false ? 'var(--color-accent-red)' : 'var(--color-text-secondary)';
   const agent = match.agent_uuid ? localizedName(match.agent_uuid, match.agent_name, localizedNames) : match.agent_name;
@@ -334,7 +334,8 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
       <button
         type="button"
         onClick={toggle}
-        aria-expanded={open}
+        disabled={!match.players.length}
+        aria-expanded={match.players.length ? open : undefined}
         className="no-press relative isolate flex w-full items-center gap-2 overflow-hidden p-2.5 text-left sm:gap-4 sm:p-3"
       >
         {mapArt && (
@@ -361,7 +362,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
             )}
           </div>
           <div className="text-xs text-slate-200 sm:truncate">
-            <span className="block truncate sm:inline">{mapName}{match.agent_uuid && ` · ${agent}`}</span>
+            <span className="block truncate sm:inline">{mapName}{agent && ` · ${agent}`}</span>
             <span className="hidden sm:inline"> · </span>{queueLabel(match.queue)}
           </div>
         </div>
@@ -369,8 +370,8 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
             moved over to the right, next to the stats, instead of leaving a gap */}
         <div className="hidden shrink-0 items-center justify-end gap-2 sm:flex md:w-[13.5rem]">
           <div className="hidden w-28 shrink-0 text-right text-xs text-slate-200 sm:block">
-            <div>{new Date(match.started_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
-            <div>{minutes} min</div>
+            <div>{match.started_at > 0 && new Date(match.started_at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
+            {minutes > 0 && <div>{minutes} min</div>}
           </div>
           {rr != null && <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} />}
         </div>
@@ -399,7 +400,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
             </div>
           )}
         </div>
-        <svg
+        {match.players.length > 0 && <svg
           className={`h-4 w-4 shrink-0 text-text-secondary transition-transform ${open ? 'rotate-180' : ''}`}
           viewBox="0 0 24 24"
           fill="none"
@@ -409,7 +410,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
           strokeLinejoin="round"
         >
           <path d="M6 9l6 6 6-6" />
-        </svg>
+        </svg>}
       </button>
       {built && match.players.length > 0 && (
         // 0fr -> 1fr animates the height without measuring it
@@ -586,8 +587,35 @@ function PerformanceSection({
   );
 }
 
+function CnStats({ matches }: { matches: MatchSummary[] }) {
+  if (!matches.length) return null;
+  const wins = matches.filter((m) => m.won === true).length;
+  const losses = matches.filter((m) => m.won === false).length;
+  const kills = matches.reduce((sum, m) => sum + m.kills, 0);
+  const deaths = matches.reduce((sum, m) => sum + m.deaths, 0);
+  const stats = [
+    ['戰績 · W / L', `${wins} / ${losses}`],
+    ['勝率 · Win rate', wins + losses ? `${Math.round(100 * wins / (wins + losses))}%` : '—'],
+    ['K/D', deaths ? (kills / deaths).toFixed(2) : '—'],
+  ];
+  return (
+    <div>
+      <p className="mb-2 text-xs text-text-secondary">目前篩選的 {matches.length} 場 · 勝率僅計勝負場</p>
+      <dl className="grid grid-cols-3 gap-2">
+        {stats.map(([label, value]) => (
+          <div key={label} className="rounded-lg border border-border bg-bg-card p-3">
+            <dt className="text-xs text-text-secondary">{label}</dt>
+            <dd className="mt-2 text-xl font-semibold tabular-nums text-text-primary">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </div>
+  );
+}
+
 export default function ProfilePage() {
-  const { dispatch } = useAuth();
+  const { state, dispatch } = useAuth();
+  const cn = state.puuid?.startsWith('cn:');
   const navigate = useNavigate();
   const { localizedNames } = useLanguage();
   const [profile, setProfile] = useState<ProfileResponse | null>(null);
@@ -629,8 +657,8 @@ export default function ProfilePage() {
           const seen = new Set(cur.map((m) => m.match_id).concat((profile?.matches ?? []).map((m) => m.match_id)));
           return [...cur, ...res.matches.filter((m) => !seen.has(m.match_id))];
         });
-        setNextStart((n) => n + 10);
-        setHasMore(res.has_more);
+        setNextStart((n) => n + (cn ? 20 : 10));
+        setHasMore(res.has_more && (!cn || res.matches.some((m) => !allMatches.some((old) => old.match_id === m.match_id))));
       })
       .catch((err) => setMoreError(err instanceof Error ? err.message : 'Failed to load more matches'))
       .finally(() => setLoadingMore(false));
@@ -687,10 +715,11 @@ export default function ProfilePage() {
                 </h1>
                 <p className="mt-1 text-xs text-text-secondary">
                   {profile.level !== null ? `Level ${profile.level} · ` : ''}
-                  <span className="font-mono">{profile.puuid.slice(0, 8)}</span>
+                  {cn ? <span className="text-accent-teal">Tencent · CN {profile.rank && `· ${profile.rank}`}</span> :
+                    <span className="font-mono">{profile.puuid.slice(0, 8)}</span>}
                 </p>
               </div>
-              {unavailable.has('wallet') || !profile.wallet ? (
+              {cn ? <CnStats matches={visibleMatches} /> : unavailable.has('wallet') || !profile.wallet ? (
                 <Unavailable what="Your balances" />
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
@@ -701,7 +730,7 @@ export default function ProfilePage() {
               )}
             </section>
 
-            <section>
+            {!cn && <section>
               <SectionTitle hint={profile.agents.length ? `${ownedCount} / ${profile.agents.length} unlocked` : undefined}>
                 Agents
               </SectionTitle>
@@ -761,16 +790,17 @@ export default function ProfilePage() {
                 </div>
                 </>
               )}
-            </section>
+            </section>}
 
-            {!unavailable.has('matches') && (
+            {!cn && !unavailable.has('matches') && (
               <PerformanceSection matches={visibleMatches} agents={profile.agents} roleLabel={roleLabel} language={language} />
             )}
 
             <section>
-              <SectionTitle hint="Click a match for the full scoreboard">Match history</SectionTitle>
+              <SectionTitle hint={cn ? '掌瓦 · 近期戰績' : 'Click a match for the full scoreboard'}>Match history</SectionTitle>
               {unavailable.has('matches') ? (
-                <Unavailable what="Your match history" />
+                cn ? <p className="text-sm text-text-secondary">暫無可顯示的戰績，請確認掌瓦已綁定角色並允許查看戰績。</p> :
+                  <Unavailable what="Your match history" />
               ) : profile.matches.length === 0 ? (
                 <p className="py-6 text-sm text-text-secondary">No recent matches found.</p>
               ) : (

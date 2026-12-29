@@ -30,8 +30,10 @@ from app.models.store import (
     AccessoryStoreResponse,
     BundleResponse,
     DailyStoreResponse,
+    InventoryResponse,
     NightMarketOffer,
     NightMarketResponse,
+    OwnedSkin,
     SkinOffer,
 )
 from app.services import asset_cache, storefront
@@ -331,6 +333,10 @@ def _section_seconds_remaining(section: dict, now: float) -> int:
             except (TypeError, ValueError):
                 pass
     return 0
+
+
+def remaining_seconds(section: dict) -> int:
+    return _section_seconds_remaining(section, time.time())
 
 
 def _extract_sections(result: dict) -> list[dict]:
@@ -787,8 +793,8 @@ async def get_cn_matches(
                 return MatchesResponse(matches=[], has_more=False)
             data = result.get("data") or {}
             records = data.get("battle_list") or data.get("list") or []
-            matches = [_parse_cn_match(rec, idx) for idx, rec in enumerate(records) if isinstance(rec, dict)]
-            has_more = bool(data.get("next_baton"))
+            matches = [_parse_cn_match(rec, (page_no - 1) * page_size + idx) for idx, rec in enumerate(records) if isinstance(rec, dict)]
+            has_more = bool(matches and data.get("next_baton"))
             return MatchesResponse(matches=matches, has_more=has_more)
     except (httpx.HTTPError, ValueError):
         logger.warning("CN match history fetch failed", exc_info=True)
@@ -829,6 +835,7 @@ async def get_cn_profile(
         game_name=game_name,
         tag_line=tag_line,
         level=level,
+        rank=str(role.get("tier_text") or "") or None,
         wallet=None,
         agents=[],
         matches=matches_resp.matches,
@@ -840,3 +847,39 @@ async def get_cn_profile(
 def get_public_bundle_fallback() -> BundleResponse:
     """Reuse the last known featured bundle for CN accounts when no CN bundle section exists."""
     return storefront.get_public_bundle()
+
+
+async def get_showcase(cookies: dict[str, str]) -> InventoryResponse:
+    """Only the authenticated player's showcase. Never infer ownership from the public catalog."""
+    async with _build_client(cookies) as client:
+        role = await _fetch_main_role(client)
+        if not role.get("game_role_id") or not role.get("scene"):
+            raise CNStoreError("Missing bound role")
+        result = await _api_post(client, "/go/agame/asset/showcase/get", {
+            "game_role_id": role["game_role_id"], "scene": role["scene"], **CN_COMMON_PARAMS,
+        })
+    data = result.get("data")
+    if result.get("result") != 0 or not isinstance(data, dict):
+        raise CNStoreError("Showcase unavailable")
+    showcase = data.get("showcase", data)
+    items = showcase.get("skin_list") if isinstance(showcase, dict) else None
+    if not isinstance(items, list):
+        raise CNStoreError("Missing showcase skins")
+
+    skins: dict[str, OwnedSkin] = {}
+    for idx, item in enumerate(items):
+        if not isinstance(item, dict):
+            continue
+        name = item.get("skin_name") or item.get("goods_name") or item.get("name")
+        if not name:
+            continue
+        offer = await _resolve_cn_skin({
+            **item, "goods_name": name,
+            "goods_pic": item.get("skin_pic") or item.get("goods_pic") or item.get("icon"),
+            "goods_id": item.get("skin_id") or item.get("goods_id"),
+        }, idx)
+        skins[offer.uuid] = OwnedSkin(**offer.model_dump(), weapon=str(item.get("gun_name") or ""))
+    if items and not skins:
+        raise CNStoreError("Unknown showcase format")
+    weapons = sorted({s.weapon for s in skins.values() if s.weapon})
+    return InventoryResponse(skins=list(skins.values()), weapons=weapons)

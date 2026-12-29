@@ -34,7 +34,7 @@ export default function CnWorkInProgress({ page }: CnWorkInProgressProps) {
             </h1>
 
             <p className="mt-3 max-w-md text-sm leading-relaxed text-text-secondary">
-              {page ? `${page} is ` : 'This page is '}not yet supported for China server (CN) accounts. Only Store and Inventory are currently available.
+              {page ? `${page} is ` : 'This page is '}not yet supported for China server (CN) accounts. You can check the store, accessories, showcase and recent matches.
             </p>
 
             <div className="mt-8 flex flex-wrap items-center justify-center gap-3">

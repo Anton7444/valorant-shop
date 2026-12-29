@@ -5,11 +5,22 @@ export interface AccountSettings {
   metal_cards: boolean;
 }
 
-/** A Google account signed in on this device; riot.state says whether a Riot login is linked to it. */
+export interface GameLink {
+  id: string;
+  label: string;
+  region: string;
+  provider: 'riot' | 'tencent';
+  state: 'linked' | 'expired';
+  expires_at: number | null;
+}
+
+/** The legacy riot field describes the selected game account on either platform. */
 export interface AccountInfo {
   email: string;
   name: string;
   picture?: string | null;
+  active_id: string | null;
+  links: GameLink[];
   riot: { state: 'none' | 'linked' | 'expired'; puuid: string | null };
   settings: AccountSettings;
   seen?: { store?: string; night?: string };
@@ -197,6 +208,7 @@ export interface MatchesResponse {
 }
 
 export interface ProfileResponse {
+  rank?: string | null;
   puuid: string;
   game_name: string | null;
   tag_line: string | null;
@@ -215,6 +227,7 @@ export interface Wallet {
 }
 
 export interface DailyStoreResponse {
+  link_id?: string | null;
   preview?: boolean;
   offers: SkinOffer[];
   seconds_remaining: number;

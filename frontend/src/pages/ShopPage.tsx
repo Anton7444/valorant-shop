@@ -61,10 +61,10 @@ export default function ShopPage() {
     async function load() {
       const daily = api.getDailyStore();
       const night = api.getNightMarket().catch(() => null);
-      void api.getWallet().then((balance) => {
+      if (!puuid.startsWith('cn:')) void api.getWallet().then((balance) => {
         if (current()) setWallet(balance);
       }).catch(() => {});
-      void api.getBundles().then((res) => {
+      if (!puuid.startsWith('cn:')) void api.getBundles().then((res) => {
         if (current()) setBundles(res.bundles);
       }).catch(() => {});
 
@@ -124,6 +124,9 @@ export default function ShopPage() {
         ) : error ? (
           <div className="flex flex-col items-center gap-4 py-20">
             <p className="text-accent-red">{error}</p>
+            {puuid.startsWith('cn:') && (
+              <button className="text-sm text-accent-teal underline" onClick={() => navigate(state.account ? '/settings' : '/?add=1')}>重新掃碼或切換帳號</button>
+            )}
             <button
               onClick={refresh}
               className="rounded bg-accent-red px-4 py-2 text-sm font-semibold text-white transition-colors hover:brightness-110"

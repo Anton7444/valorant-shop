@@ -11,6 +11,7 @@ type QrStatus = 'loading' | 'waiting' | 'scanned' | 'expired' | 'error';
 
 export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
   const [provider, setProvider] = useState<CNQrProvider>('qq');
+  const [remaining, setRemaining] = useState(0);
   const [qrImage, setQrImage] = useState<string | null>(null);
   const [qrStatus, setQrStatus] = useState<QrStatus>('loading');
   const [message, setMessage] = useState('正在生成二维码…');
@@ -46,7 +47,16 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
       setMessage(target === 'wechat' ? '请使用手机微信扫码登录' : '请使用手机 QQ 扫码登录');
 
       const qrId = start.qr_id;
+      const deadline = Date.now() + (start.expires_in ?? 120) * 1000;
+      let failures = 0;
       while (runId === runIdRef.current) {
+        const left = Math.ceil((deadline - Date.now()) / 1000);
+        if (left <= 0) {
+          setQrStatus('expired');
+          setMessage('二维码已失效，请刷新后重新扫码');
+          return;
+        }
+        setRemaining(left);
         // QQ polls quickly; WeChat uses long-polling on the backend so keep delay small.
         await new Promise((resolve) => setTimeout(resolve, target === 'qq' ? 2000 : 400));
         if (runId !== runIdRef.current) return;
@@ -54,7 +64,15 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
         let poll: api.CNQrPollResponse;
         try {
           poll = await api.pollCnQr(qrId);
+          failures = 0;
         } catch {
+          if (runId !== runIdRef.current) return;
+          if (++failures >= 3) {
+            setQrStatus('error');
+            setMessage('网络连接异常，请刷新二维码后重试');
+            return;
+          }
+          await new Promise((resolve) => setTimeout(resolve, 1500));
           continue;
         }
         if (runId !== runIdRef.current) return;
@@ -89,8 +107,10 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
   }, []);
 
   useEffect(() => {
-    void startQr(provider);
+    // Defer the first request so a Strict Mode remount does not consume two QR attempts.
+    const timer = window.setTimeout(() => void startQr(provider), 0);
     return () => {
+      window.clearTimeout(timer);
       runIdRef.current += 1;
     };
   }, [provider, startQr]);
@@ -98,10 +118,14 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
   async function handleCookieSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!cnCookie.trim()) return;
+    const run = ++runIdRef.current;
+    setQrStatus('expired');
+    setMessage('已暂停扫码，请刷新二维码后重试');
     setCookieBusy(true);
     setCookieError(null);
     try {
       const res = await api.submitCnCookie(cnCookie.trim());
+      if (run !== runIdRef.current) return;
       if (res.status === 'success' && res.session_token && res.puuid) {
         onSuccessRef.current(res.session_token, res.puuid);
       } else {
@@ -109,6 +133,7 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
         setCookieBusy(false);
       }
     } catch (err) {
+      if (run !== runIdRef.current) return;
       setCookieError(err instanceof Error ? err.message : 'Failed to authenticate CN account');
       setCookieBusy(false);
     }
@@ -126,6 +151,7 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
             <button
               key={tab.id}
               type="button"
+              disabled={cookieBusy}
               onClick={() => setProvider(tab.id)}
               className={`rounded py-2 text-xs font-semibold tracking-wider transition-colors ${
                 active
@@ -163,7 +189,7 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
           {(qrStatus === 'expired' || qrStatus === 'error') && (
             <button
               type="button"
-              onClick={() => void startQr(provider)}
+              disabled={cookieBusy} onClick={() => void startQr(provider)}
               className="absolute inset-0 flex flex-col items-center justify-center gap-1 rounded-md bg-black/75 text-xs font-semibold text-white backdrop-blur-[1px] transition-opacity hover:bg-black/85"
             >
               <span>{qrStatus === 'expired' ? '二维码已失效' : '获取失败'}</span>
@@ -184,12 +210,13 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
           }`}
         >
           {message}
+          {qrStatus === 'waiting' && remaining > 0 && <span className="ml-2 tabular-nums">{remaining}s</span>}
         </p>
 
         {qrStatus !== 'loading' && (
           <button
             type="button"
-            onClick={() => void startQr(provider)}
+            disabled={cookieBusy} onClick={() => void startQr(provider)}
             className="text-[11px] text-text-secondary/80 underline underline-offset-2 transition-colors hover:text-text-primary"
           >
             刷新二维码
@@ -203,6 +230,7 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
         </summary>
         <form onSubmit={handleCookieSubmit} className="mt-3 space-y-2">
           <textarea
+            autoComplete="off" spellCheck={false}
             value={cnCookie}
             onChange={(e) => setCnCookie(e.target.value)}
             placeholder="userId=...; openid=...; acctype=qc; ct=...; tid=..."

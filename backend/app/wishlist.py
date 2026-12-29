@@ -72,6 +72,8 @@ async def check(sub):
     if not pref["enabled"] or not pref["ids"]:
         return
     s = await account_session.session_for(sub)
+    if s.shard == "cn":
+        return
     raw = await store_cache.shop(s)
     shop_preload.remember(sub, s, raw)
     now = time.time()

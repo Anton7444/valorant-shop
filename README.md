@@ -17,6 +17,14 @@ A web app for Valorant players. Sign in with your Riot account to see your daily
 
 ## Features
 
+### Google and linked game accounts
+
+Sign in with Google and open **Settings → Linked game accounts**. Add Riot accounts or scan with QQ or WeChat for Tencent. Use the header account menu to switch. All devices signed in to the same Google account share the linked list and selected player. Open tabs check when focused and every 15 seconds while visible.
+
+- A Riot redirect or saved game sign-in keeps its session expiry. For automatic Riot renewal, choose **Link with automatic renewal** only on a server you trust. Tencent sign-ins last up to 30 days and may require another scan sooner.
+- **Unlink** removes one stored game login across devices. A separately saved browser sign-in remains independent. Google settings and favorites are shared, and store reveals belong to each player. Email checks follow the selected Riot login.
+- Tencent supports the daily store, available night market and accessory offers, recent matches and rank. The inventory page displays skins from the player's showcase when available. Wallet balances, battle pass and complete inventory coverage are unavailable.
+
 ### Signed in with Riot
 
 | Page | What you get |
@@ -96,7 +104,7 @@ Without the extension, the original paste-the-URL flow still works.
 | **Paste-URL auth flow** | Riot's OAuth with `client_id=riot-client` enforces `redirect_uri=http://localhost/redirect` — no custom redirect URIs are allowed. Server-side credential auth was attempted but Riot blocks it with Cloudflare/captcha challenges. The paste-URL flow is the only reliable approach for a deployed web app; the extension automates it for people who install it. |
 | **localStorage + Bearer tokens** (not cookies) | Cross-origin cookies are blocked by mobile Safari and other browsers with strict third-party cookie policies. `localStorage` with `Authorization: Bearer` headers works reliably across all platforms. |
 | **sessionStorage for login stage** | Mobile browsers kill the JS context when the user switches tabs to complete Riot login. `sessionStorage` persists the UI state so the paste form survives tab switches. |
-| **In-memory session store** | Simplicity over durability — sessions are short-lived (3h access token TTL) and the app targets a small user base. No database dependency needed. |
+| **Session storage** | Standalone Riot sessions live in memory. Google bindings and Tencent sessions use encrypted payloads in SQLite. Keep the database and its encryption key on persistent storage. |
 | **Asset cache at startup** | All skin/bundle/tier/agent/map data is loaded from valorant-api.com into O(1) lookup dicts on startup, avoiding per-request API calls and keeping response times fast. |
 | **Public bundle from a signed-in player's store** | Riot's store API requires a signed-in player, and valorant-api.com does not say which bundle is featured. The backend caches the last featured bundle (with each bundle's own expiry) in memory and a temp file, and serves it to everyone. |
 | **Localized names fetched in the browser** | Names for the selected language come straight from valorant-api.com's `?language=` option, so the backend stays language-agnostic. |
@@ -157,7 +165,7 @@ Both pieces deploy free, straight from this GitHub repo.
 
 Notes:
 
-- Render's free tier spins the service down after ~15 minutes of inactivity. The first request after that takes ~30s to wake it up. Since sessions are stored in-memory ([session_store.py](backend/app/session_store.py)), logged-in sessions are lost on that restart, and the public featured bundle stays empty until someone signs in and opens the store again.
+- Render's free tier spins the service down after ~15 minutes of inactivity. The first request after that takes ~30s to wake it up. Standalone Riot sessions are lost on restart, and the public featured bundle stays empty until someone signs in and opens the store again.
 - During Riot's scheduled maintenance, Riot rejects store requests; the app shows "Riot's servers are down for scheduled maintenance" instead of a generic error.
 
 ### Environment variables

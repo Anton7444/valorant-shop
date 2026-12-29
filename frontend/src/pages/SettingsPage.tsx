@@ -4,7 +4,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import * as api from '../api/client';
 import AppHeader from '../components/AppHeader';
-import SavedSignIns from '../components/SavedSignIns';
+import GameAccounts from '../components/GameAccounts';
 import GoogleSignIn from '../components/GoogleSignIn';
 import StorageSection from '../components/StorageSection';
 import PriceEditor from '../components/PriceEditor';
@@ -192,7 +192,6 @@ export default function SettingsPage() {
   const brightness = useBackgroundBrightness();
   const viaServer = useVideoViaServer();
 
-  const [cookies, setCookies] = useState('');
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -223,40 +222,6 @@ export default function SettingsPage() {
       }
     } catch (err) {
       setMessage({ kind: 'error', text: err instanceof Error ? err.message : 'Google sign-in failed' });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleLink(e: React.FormEvent) {
-    e.preventDefault();
-    if (!cookies.trim()) return;
-    setBusy(true);
-    setMessage(null);
-    try {
-      const res = await api.linkRiot(cookies.trim());
-      if (res.status === 'success' && res.account) {
-        dispatch({ type: 'ACCOUNT_UPDATED', account: res.account });
-        setCookies('');
-      } else {
-        setMessage({ kind: 'error', text: res.error ?? 'Could not link the Riot account' });
-      }
-    } catch (err) {
-      setMessage({ kind: 'error', text: err instanceof Error ? err.message : 'Could not link the Riot account' });
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function handleUnlink() {
-    setBusy(true);
-    setMessage(null);
-    try {
-      const res = await api.unlinkRiot();
-      if (res.account) dispatch({ type: 'ACCOUNT_UPDATED', account: res.account });
-      setMessage({ kind: 'ok', text: 'The stored Riot cookies were deleted.' });
-    } catch (err) {
-      setMessage({ kind: 'error', text: err instanceof Error ? err.message : 'Could not unlink' });
     } finally {
       setBusy(false);
     }
@@ -332,14 +297,14 @@ export default function SettingsPage() {
               </div>
               {confirmDelete && (
                 <p className="text-xs leading-relaxed text-text-secondary/80">
-                  This deletes your account, the stored Riot cookies, your saved settings and signs out every device.
+                  This deletes your account, all linked game accounts and stored sign-ins, your saved settings and signs out every device.
                 </p>
               )}
             </div>
           ) : (
             <div className="space-y-3">
               <p className="text-sm text-text-secondary">
-                Sign in with Google to sync your settings and wishlist. Your Riot sign-in will stay separate.
+                Sign in with Google to sync your settings and wishlist. You can then link several Riot or Tencent accounts.
               </p>
               <GoogleSignIn onCredential={(c) => void handleGoogle(c)} busy={busy} />
             </div>
@@ -347,63 +312,12 @@ export default function SettingsPage() {
         </Section>
 
         {account && (
-          <Section title="Riot login">
-            <div className="space-y-4">
-              <p className="text-sm text-text-secondary">
-                Status:{' '}
-                {riotState === 'linked' ? (
-                  <span className="text-accent-teal">linked{account.riot.puuid ? ` (${account.riot.puuid.slice(0, 8)})` : ''}</span>
-                ) : riotState === 'expired' ? (
-                  <span className="text-accent-red">expired &mdash; link it again</span>
-                ) : (
-                  <span className="text-text-primary">not linked</span>
-                )}
-              </p>
-              {riotState === 'linked' ? (
-                <button type="button" disabled={busy} onClick={() => void handleUnlink()} className={buttonClass}>
-                  Unlink and delete cookies
-                </button>
-              ) : (
-                <>
-                  <p className="text-sm text-text-secondary">
-                    Open the shop with a separate Riot sign-in on this device. No extension or cookie export is needed.
-                    Your Google account stays in the account menu.
-                  </p>
-                  <SavedSignIns busy={busy} setBusy={setBusy} riotOnly />
-                  <button type="button" disabled={busy} onClick={() => navigate('/?add=1')} className={buttonClass}>
-                    Use another Riot account
-                  </button>
-                </>
-              )}
-              <details className="space-y-3 text-xs leading-relaxed text-text-secondary">
-                <summary className="cursor-pointer">Manage legacy cookie linking</summary>
-                <p>
-                  Cookies grant access to your Riot account. Linked cookies are stored encrypted on this server
-                  until removed, expired or cleared after inactivity.
-                </p>
-                <form onSubmit={(e) => void handleLink(e)} className="space-y-3">
-                  <textarea
-                    value={cookies}
-                    onChange={(e) => setCookies(e.target.value)}
-                    placeholder="Paste the exported cookies of auth.riotgames.com"
-                    aria-label="Riot cookies"
-                    rows={4}
-                    spellCheck={false}
-                    autoComplete="off"
-                    className="w-full resize-none rounded border border-border bg-bg-primary px-3 py-2.5 text-xs text-text-primary placeholder-text-secondary/50 outline-none transition-colors focus:border-accent-red"
-                  />
-                  <div className="flex flex-wrap gap-3">
-                    <button type="submit" disabled={busy || !cookies.trim()} className={buttonClass}>
-                      {riotState === 'linked' ? 'Replace Riot login' : 'Link Riot account'}
-                    </button>
-                  </div>
-                </form>
-              </details>
-            </div>
+          <Section title="Linked game accounts" note={String(account.links.length)}>
+            <GameAccounts key={account.email} account={account} />
           </Section>
         )}
 
-        <Section title="Wishlist">{account ? <Wishlist key={account.email} email={account.email} linked={riotState === "linked"} /> : <p className="text-sm text-text-secondary">Sign in with Google to save skins and accessories and manage email alerts.</p>}</Section>
+        <Section title="Wishlist">{account ? <Wishlist key={account.email} email={account.email} linked={riotState === "linked" && account.links[0]?.provider === "riot"} /> : <p className="text-sm text-text-secondary">Sign in with Google to save skins and accessories and manage email alerts.</p>}</Section>
         <Section title="Display">
           <Toggle
             label="Metal card effect"

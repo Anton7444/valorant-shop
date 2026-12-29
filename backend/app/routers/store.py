@@ -1,6 +1,8 @@
 import asyncio
+import hashlib
 import logging
 from typing import Annotated
+from weakref import WeakValueDictionary
 
 import httpx
 from fastapi import APIRouter, Depends, HTTPException, Request
@@ -44,7 +46,11 @@ async def get_session(request: Request) -> SessionData:
 
     sub = accounts.sub_for_token(session_token)
     if sub:
-        return await account_session.session_for(sub)
+        session = await account_session.session_for(sub)
+        expected = request.headers.get("X-Game-Link")
+        if expected and expected != session.link_id:
+            raise HTTPException(409, "game_changed")
+        return session
 
     session = store.get_valid(session_token)
     if session:
@@ -90,41 +96,42 @@ async def _owned_markers(session: SessionData) -> frozenset[str]:
         return frozenset()
 
 
+_cn_locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
+
+
+async def _cn_sections(request: Request, session: SessionData) -> list[dict]:
+    # Daily, night market and accessories can race a one-time Tencent ticket refresh.
+    token = request.headers["Authorization"][7:]
+    key = session.link_id or hashlib.sha256(token.encode()).hexdigest()
+    async with _cn_locks.setdefault(key, asyncio.Lock()):
+        try:
+            sections, cookies = await cn_store.fetch_store_sections(session.cn_cookies or {}, cache_key=key)
+        except (cn_store.CNStoreError, httpx.HTTPError, ValueError):
+            raise HTTPException(502, "國服商店暫時無法讀取，請重試或重新掃碼登入。")
+        if session.cn_cookies != cookies:
+            session.cn_cookies = cookies
+            if session.account_sub and session.link_id and session.link_version:
+                saved = accounts.get_login(session.account_sub, session.link_id)
+                if saved and saved[1] == session.link_version:
+                    login, version = saved
+                    login["cn_cookies"] = cookies
+                    accounts.update_login(session.account_sub, version, login)
+            elif store.get_valid(token) is session:
+                store.update(token, session)
+        return sections
+
+
 @router.get("/daily", response_model=DailyStoreResponse)
 async def daily_store(request: Request, session: StoreSession, preview: bool = False) -> DailyStoreResponse:
     if session.shard == "cn":
-        if preview:
-            return DailyStoreResponse(preview=True, offers=[], seconds_remaining=0)
-        try:
-            sections, updated_cookies = await cn_store.fetch_store_sections(
-                session.cn_cookies or {}, cache_key=session.puuid
-            )
-        except cn_store.CNStoreError as exc:
-            raise HTTPException(status_code=502, detail=f"CN store API error: {exc}")
-        except (httpx.HTTPStatusError, httpx.RequestError) as exc:
-            raise _handle_riot_error(exc)
-        session.cn_cookies = updated_cookies
-        auth = request.headers.get("Authorization", "")
-        if auth.startswith("Bearer "):
-            store.update(auth[7:], session)
-        logger.info(
-            "CN user_store sections: %s",
-            [(s.get("key"), len(s.get("list") or [])) for s in sections],
-        )
-        daily_section = next((s for s in sections if s.get("key") == "dailystore"), None)
-        if not daily_section or not (daily_section.get("list") or []):
-            logger.warning("CN user_store missing dailystore; keys=%s", [s.get("key") for s in sections])
-            raise HTTPException(
-                status_code=502,
-                detail="CN store returned no daily offers. Try refreshing or signing in again.",
-            )
-        items = list(daily_section.get("list") or [])
-        end_ts = daily_section.get("end_ts", 0)
-        try:
-            end_ts_int = int(end_ts or 0)
-        except (TypeError, ValueError):
-            end_ts_int = 0
-        return await cn_store.to_daily_store_response(items, end_ts_int)
+        sections = await _cn_sections(request, session)
+        section = next((s for s in sections if s.get("key") == "dailystore"), {})
+        daily = await cn_store.to_daily_store_response(section.get("list") or [], 0)
+        if not daily.offers:
+            raise HTTPException(502, "國服商店未傳回今日商品，請重試或重新掃碼登入。")
+        daily.seconds_remaining = cn_store.remaining_seconds(section)
+        daily.link_id = session.link_id
+        return daily
 
     raw = shop_preload.preview(session) if preview else None
     if raw is not None and not store_cache.daily_ready(session):
@@ -142,21 +149,15 @@ async def daily_store(request: Request, session: StoreSession, preview: bool = F
     daily = await storefront.get_daily_store(raw, owned_ids)
     if accounts.flag(store_swap.FLAG):
         daily = await store_swap.apply(daily, session.puuid, owned_ids)
+    daily.link_id = session.link_id
     daily.preview = is_preview
     return daily
 
 
 @router.get("/nightmarket", response_model=NightMarketResponse)
-async def night_market(session: StoreSession) -> NightMarketResponse:
+async def night_market(request: Request, session: StoreSession) -> NightMarketResponse:
     if session.shard == "cn":
-        try:
-            sections, updated_cookies = await cn_store.fetch_store_sections(
-                session.cn_cookies or {}, cache_key=session.puuid
-            )
-            session.cn_cookies = updated_cookies
-            return await cn_store.sections_to_night_market(sections)
-        except (cn_store.CNStoreError, httpx.HTTPStatusError, httpx.RequestError):
-            return NightMarketResponse(offers=[], seconds_remaining=0)
+        return await cn_store.sections_to_night_market(await _cn_sections(request, session))
     try:
         raw = await store_cache.shop(session)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
@@ -168,16 +169,9 @@ async def night_market(session: StoreSession) -> NightMarketResponse:
 
 
 @router.get("/accessories", response_model=AccessoryStoreResponse)
-async def accessory_store(session: StoreSession) -> AccessoryStoreResponse:
+async def accessory_store(request: Request, session: StoreSession) -> AccessoryStoreResponse:
     if session.shard == "cn":
-        try:
-            sections, updated_cookies = await cn_store.fetch_store_sections(
-                session.cn_cookies or {}, cache_key=session.puuid
-            )
-            session.cn_cookies = updated_cookies
-            return await cn_store.sections_to_accessories(sections)
-        except (cn_store.CNStoreError, httpx.HTTPStatusError, httpx.RequestError):
-            return AccessoryStoreResponse(offers=[], seconds_remaining=0)
+        return await cn_store.sections_to_accessories(await _cn_sections(request, session))
     try:
         raw = await store_cache.shop(session)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
@@ -205,7 +199,7 @@ async def public_featured_bundle() -> BundleResponse:
 @router.get("/wallet", response_model=Wallet)
 async def wallet(session: StoreSession) -> Wallet:
     if session.shard == "cn":
-        return Wallet(valorant_points=0, radianite_points=0, kingdom_credits=0)
+        raise HTTPException(404, "Tencent did not provide wallet balances.")
     try:
         return await store_cache.wallet(session)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
@@ -215,7 +209,10 @@ async def wallet(session: StoreSession) -> Wallet:
 @router.get("/inventory", response_model=InventoryResponse)
 async def inventory(session: StoreSession) -> InventoryResponse:
     if session.shard == "cn":
-        return InventoryResponse(skins=[], weapons=[])
+        try:
+            return await cn_store.get_showcase(session.cn_cookies or {})
+        except (cn_store.CNStoreError, httpx.HTTPError, ValueError):
+            raise HTTPException(502, "暫時無法讀取掌瓦造型展示，請確認已綁定角色或稍後重試。")
     try:
         owned_ids = await storefront.fetch_owned_skin_level_ids(
             session.access_token, session.entitlements_token, session.puuid, session.shard

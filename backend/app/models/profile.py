@@ -87,6 +87,7 @@ class ProfileResponse(BaseModel):
     game_name: str | None = None
     tag_line: str | None = None
     level: int | None = None
+    rank: str | None = None
     wallet: Wallet | None = None
     agents: list[AgentInfo] = []
     matches: list[MatchSummary] = []

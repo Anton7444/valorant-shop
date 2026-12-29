@@ -7,7 +7,7 @@ import httpx
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app.accounts import AccountsFull, accounts
+from app.accounts import AccountsFull, AlreadyLinked, accounts
 from app.config import settings
 from app.routers.auth import _check_rate_limit, _client_ip, _get_token_from_header
 from app.services import (
@@ -19,6 +19,7 @@ from app.services import (
     store_swap,
     storefront,
 )
+from app.session_store import store
 
 logger = logging.getLogger(__name__)
 
@@ -29,7 +30,17 @@ class GoogleLogin(BaseModel):
     access_token: str = Field(max_length=4_096)
 
 
+class LinkTarget(BaseModel):
+    link_id: str = Field(min_length=1, max_length=64)
+
+
+class LinkSession(BaseModel):
+    session_token: str = Field(min_length=1, max_length=256)
+    label: str = Field(default="", max_length=48)
+
+
 class CookiesBody(BaseModel):
+    label: str = Field(default="", max_length=48)
     cookies: str = Field(max_length=100_000)
 
 
@@ -115,6 +126,8 @@ def summary(sub: str) -> dict:
         "name": a["name"],
         "picture": a["picture"] or None,
         "riot": {"state": a["riot_state"], "puuid": a["puuid"]},  # state: none | linked | expired
+        "links": a["links"],
+        "active_id": a["active_id"],
         "settings": a["settings"],
         "seen": a["seen"],
         "admin": a["email"].lower() in settings.admin_emails_list,
@@ -159,7 +172,7 @@ async def get_account(request: Request) -> dict:
 
 @router.post("/account/riot")
 async def link_riot(body: CookiesBody, request: Request) -> dict:
-    """Link (or replace) the Riot login of this Google account from exported cookies."""
+    """Add or reconnect a Riot login of this Google account from exported cookies."""
     _, sub = _current(request)
     _check_rate_limit(_client_ip(request))
     cookies = riot_refresh.parse_cookies(body.cookies)
@@ -179,10 +192,58 @@ async def link_riot(body: CookiesBody, request: Request) -> dict:
     except Exception:
         logger.exception("Riot link failed")
         return {"status": "error", "error": "Linking failed unexpectedly"}
-    other = accounts.sub_linked_to_puuid(riot["puuid"])
-    if other and other != sub:
-        return {"status": "error", "error": "This Riot account is already linked to another Google account."}
-    accounts.set_riot(sub, riot)
+    return _save_link(request, sub, riot, body.label)
+
+
+def _save_link(request: Request, sub: str, login: dict, label: str) -> dict:
+    # Linking may have waited for a network response. Revalidate before writing.
+    if _current(request)[1] != sub:
+        raise HTTPException(401, "Not authenticated")
+    try:
+        accounts.link_game(sub, login, label.strip())
+    except KeyError:
+        raise HTTPException(401, "Not authenticated")
+    except AlreadyLinked:
+        return {"status": "error", "error": "This game account is linked to another Google account."}
+    shop_preload.forget(sub)
+    return {"status": "success", "account": summary(sub)}
+
+
+@router.post("/account/links")
+async def link_session(body: LinkSession, request: Request) -> dict:
+    """Only accept a valid game session issued by this backend, never client-supplied player IDs."""
+    _, sub = _current(request)
+    session = store.get_valid(body.session_token)
+    if not session or session.account_sub:
+        raise HTTPException(409, "Game sign-in expired. Sign in again.")
+    if session.shard == "cn":
+        cn = session.cn_cookies or {}
+        seed = cn.get("userId") or cn.get("openid")
+        if not seed or session.puuid != f"cn:{seed}":
+            raise HTTPException(409, "Tencent did not return an account ID. Scan again.")
+    login = {
+        "puuid": session.puuid, "shard": session.shard, "region": session.region,
+        "access_token": session.access_token, "entitlements": session.entitlements_token,
+        "cn_cookies": session.cn_cookies, "nickname": session.nickname,
+        "expires_at": session.expires_at.timestamp(),
+    }
+    return _save_link(request, sub, login, body.label.strip() or session.nickname or "")
+
+
+@router.post("/account/links/select")
+async def select_link(body: LinkTarget, request: Request) -> dict:
+    _, sub = _current(request)
+    if not accounts.select_link(sub, body.link_id):
+        raise HTTPException(409, "Game account unavailable. Refresh or reconnect it.")
+    shop_preload.forget(sub)
+    return {"status": "success", "account": summary(sub)}
+
+
+@router.post("/account/links/unlink")
+async def unlink_game(body: LinkTarget, request: Request) -> dict:
+    _, sub = _current(request)
+    if not accounts.unlink(sub, body.link_id):
+        raise HTTPException(404, "Game account not found.")
     shop_preload.forget(sub)
     return {"status": "success", "account": summary(sub)}
 
@@ -190,9 +251,10 @@ async def link_riot(body: CookiesBody, request: Request) -> dict:
 @router.post("/account/riot/unlink")
 async def unlink_riot(request: Request) -> dict:
     _, sub = _current(request)
-    accounts.clear_riot(sub)
-    shop_preload.forget(sub)
-    return {"status": "success", "account": summary(sub)}
+    account = summary(sub)
+    if account["links"] and account["links"][0]["provider"] == "riot":
+        return await unlink_game(LinkTarget(link_id=account["active_id"]), request)
+    return {"status": "success", "account": account}
 
 
 @router.put("/account/settings")
@@ -206,12 +268,12 @@ async def put_settings(body: SettingsBody, request: Request) -> dict:
 async def put_seen(body: SeenBody, request: Request) -> dict:
     """Which daily store / night market was already flipped, so another device does not flip it again."""
     _, sub = _current(request)
-    return {"seen": accounts.set_seen(sub, body.model_dump(exclude_none=True))}
+    return {"seen": accounts.set_seen(sub, body.model_dump(exclude_none=True), request.headers.get("X-Game-Link"))}
 
 
 @router.post("/account/delete")
 async def delete_account(request: Request) -> dict:
-    """Deletes the account, every signed-in device and the stored Riot login."""
+    """Deletes the account, every signed-in device and all linked game logins."""
     _, sub = _current(request)
     accounts.delete_account(sub)
     shop_preload.forget(sub)

@@ -15,3 +15,5 @@ class SessionData:
     cn_cookies: dict[str, str] | None = None  # only set by CN (掌上无畏契约) sessions
     nickname: str | None = None  # bound game role nickname for CN sessions
 
+    link_id: str | None = None
+    link_version: str | None = None

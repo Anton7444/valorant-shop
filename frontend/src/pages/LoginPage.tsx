@@ -243,7 +243,7 @@ export default function LoginPage() {
                   className="flex w-full items-center justify-center gap-2 rounded bg-accent-red py-3 text-sm font-bold uppercase tracking-widest text-white transition-all hover:brightness-110 hover:shadow-[0_8px_24px_-8px_rgba(255,70,85,0.6)] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60"
                   style={{ fontFamily: "'Oswald', sans-serif" }}
                 >
-                  Sign in with Wechat or QQ (CN)
+                  Sign in with WeChat or QQ (CN)
                 </button>
               </div>
 
@@ -329,7 +329,7 @@ export default function LoginPage() {
         <p className="mt-6 text-center text-xs leading-relaxed text-text-secondary/70">
           You'll log in on Riot's official page — this app never sees your password.
           <br />
-          Riot sign-in is temporary. Google saves your settings and does not extend a Riot sign-in.
+          Sign in with Google to link Riot and Tencent accounts and sync your selection across devices.
         </p>
         <p className="mt-4 text-center text-[10px] leading-relaxed text-text-secondary/50">
           This application is not endorsed by Riot Games and does not reflect the

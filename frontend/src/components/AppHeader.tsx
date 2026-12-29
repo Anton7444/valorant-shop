@@ -39,11 +39,13 @@ export default function AppHeader({ wallet }: { wallet?: Wallet | null }) {
   const { language, setLanguage } = useLanguage();
   const { pathname } = useLocation();
   const loggedIn = state.sessionValid;
-  const visibleItems = NAV_ITEMS.filter(
-    (item) => (loggedIn ? true : PUBLIC_PATHS.includes(item.to)),
+  const cn = state.puuid?.startsWith('cn:');
+  const visibleItems = NAV_ITEMS.filter((item) =>
+    loggedIn ? !(cn && item.to === '/battlepass') : PUBLIC_PATHS.includes(item.to),
   );
-  const navItems = loggedIn ? visibleItems.filter((item) => PRIMARY_PATHS.includes(item.to)) : visibleItems;
-  const moreItems = loggedIn ? visibleItems.filter((item) => !PRIMARY_PATHS.includes(item.to)) : [];
+  const primary = (path: string) => PRIMARY_PATHS.includes(path) || (cn && path === '/accessories');
+  const navItems = loggedIn ? visibleItems.filter((item) => primary(item.to)) : visibleItems;
+  const moreItems = loggedIn ? visibleItems.filter((item) => !primary(item.to)) : [];
   const navRef = useRovingArrows<HTMLElement>();
   const indicatorRef = useRef<HTMLSpanElement>(null);
 

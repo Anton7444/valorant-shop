@@ -58,9 +58,7 @@ export default function App() {
                   path="/profile"
                   element={
                     <ProtectedRoute>
-                      <CnGate page="Profile">
-                        <ProfilePage />
-                      </CnGate>
+                      <ProfilePage />
                     </ProtectedRoute>
                   }
                 />
@@ -78,9 +76,7 @@ export default function App() {
                   path="/accessories"
                   element={
                     <ProtectedRoute>
-                      <CnGate page="Accessories">
-                        <AccessoryPage />
-                      </CnGate>
+                      <AccessoryPage />
                     </ProtectedRoute>
                   }
                 />
