@@ -66,15 +66,24 @@ export default function GameAccounts({ account }: { account: AccountInfo }) {
         return (
           <div key={game.id} className={`rounded-md border bg-bg-primary/60 p-3 ${active ? 'border-accent-teal/50' : 'border-border'}`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="min-w-0 flex-1 basis-36">
-                <div className="truncate font-semibold text-text-primary" title={gameName(game)}>{gameName(game)}</div>
-                <div className="mt-1 text-xs">{tr(gameRegion(game))}
-                  {expired ? <span className="text-accent-red"> {tr('· Expired')}</span> :
-                    active && <span className="text-accent-teal"> {tr('· Active')}</span>}
-                </div>
-                {!expired && game.expires_at && (
-                  <p className="mt-1 text-xs">{tr('Session ends')} {new Date(game.expires_at * 1000).toLocaleString(tr.locale)}</p>
+              <div className="flex min-w-0 flex-1 basis-36 items-center gap-3">
+                {game.picture ? (
+                  <img src={game.picture} alt="" referrerPolicy="no-referrer" className="size-9 shrink-0 rounded-full object-cover" />
+                ) : (
+                  <span aria-hidden="true" className={`grid size-9 shrink-0 place-items-center rounded-lg font-display ${game.provider === 'tencent' ? 'bg-sky-400/15 text-sky-300' : 'bg-accent-red/15 text-rose-300'}`}>
+                    {game.provider === 'tencent' ? 'T' : 'R'}
+                  </span>
                 )}
+                <div className="min-w-0 flex-1">
+                  <div className="truncate font-semibold text-text-primary" title={gameName(game)}>{gameName(game)}</div>
+                  <div className="mt-1 text-xs">{tr(gameRegion(game))}
+                    {expired ? <span className="text-accent-red"> {tr('· Expired')}</span> :
+                      active && <span className="text-accent-teal"> {tr('· Active')}</span>}
+                  </div>
+                  {!expired && game.expires_at && (
+                    <p className="mt-1 text-xs">{tr('Session ends')} {new Date(game.expires_at * 1000).toLocaleString(tr.locale)}</p>
+                  )}
+                </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 {expired ? (

@@ -16,6 +16,10 @@ const QUEUE_LABELS: Record<string, string> = {
   newmap: 'New Map',
   custom: 'Custom',
   skirmish: 'Skirmish',
+  skirmish1v1: 'Skirmish 1v1',
+  skirmish2v2: 'Skirmish 2v2',
+  skirmish3v3: 'Skirmish 3v3',
+  skirmish5v5: 'Skirmish 5v5',
   practice: 'Practice',
   range: 'Range',
   shootingrange: 'Range',
@@ -25,6 +29,8 @@ const QUEUE_LABELS: Record<string, string> = {
   bottraining: 'Bot Training',
   fortcollins: 'Retake',
   skirmishascension: 'Skirmish Ascension',
+  skirmishascension1v1: 'Skirmish Ascension 1v1',
+  skirmishascension2v2: 'Skirmish Ascension 2v2',
   standard: 'Standard Mode',
   escalation: 'Escalation',
   replication: 'Replication',
@@ -42,7 +48,13 @@ for (const [id, key] of Object.entries(QUEUE_LABELS)) {
 
 export function normalizeQueue(queue: string) {
   const value = queue.trim() || 'custom';
-  return modeKeys.get(value.toLowerCase()) ?? value;
+  const lower = value.toLowerCase();
+  const compact = lower.replace(/[\s_-]+/g, '');
+  const exact = modeKeys.get(lower) ?? modeKeys.get(compact);
+  if (exact) return exact;
+  const skirmish = /^skirmish(ascension)?(\d+v\d+)$/.exec(compact);
+  if (skirmish) return `${skirmish[1] ? 'Skirmish Ascension' : 'Skirmish'} ${skirmish[2]}`;
+  return value;
 }
 
 const qrMessages = new Map<string, string>();
@@ -76,7 +88,11 @@ function translator(locale: ShopLanguage) {
   }
 
   function mode(queue: string) {
-    return text(normalizeQueue(queue));
+    const key = normalizeQueue(queue);
+    if (Object.hasOwn(messages, key)) return text(key);
+    const skirmish = /^(Skirmish(?: Ascension)?) (\d+v\d+)$/.exec(key);
+    if (skirmish) return `${text(skirmish[1])} ${skirmish[2]}`;
+    return text(key);
   }
 
   function passName(name: string) {

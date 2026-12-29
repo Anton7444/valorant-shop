@@ -9,6 +9,7 @@ export interface GameLink {
   id: string;
   label: string;
   region: string;
+  picture?: string | null;
   provider: 'riot' | 'tencent';
   state: 'linked' | 'expired';
   expires_at: number | null;

@@ -57,17 +57,17 @@ export default function SkinFilters({
   const tierRow = useRovingArrows<HTMLDivElement>();
 
   return (
-    <div className="mb-8 space-y-3">
+    <div className="mb-8 grid grid-cols-[auto_1fr] items-start gap-x-3 gap-y-3">
+      <span className="whitespace-nowrap py-1.5 text-[11px] uppercase tracking-widest text-text-secondary">{tr('Weapon')}</span>
       <div ref={weaponRow} className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 w-14 text-[11px] uppercase tracking-widest text-text-secondary">{tr('Weapon')}</span>
         {weapons.map((w) => (
           <FilterChip key={w} active={weaponFilter.has(w)} onClick={() => onToggleWeapon(w)}>
             {localizedName(w, w, localizedNames)}
           </FilterChip>
         ))}
       </div>
+      <span className="whitespace-nowrap py-1.5 text-[11px] uppercase tracking-widest text-text-secondary">{tr('Tier')}</span>
       <div ref={tierRow} className="flex flex-wrap items-center gap-2">
-        <span className="mr-1 w-14 text-[11px] uppercase tracking-widest text-text-secondary">{tr('Tier')}</span>
         {tiers.map((tier) => (
           <FilterChip key={tier.id} active={tierFilter.has(tier.id)} color={tier.color} onClick={() => onToggleTier(tier.id)}>
             {tr.tier(tier.name)}

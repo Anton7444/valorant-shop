@@ -131,6 +131,7 @@ class AccountStore:
             CREATE TABLE IF NOT EXISTS game_links (
               id TEXT PRIMARY KEY, sub TEXT NOT NULL, puuid TEXT NOT NULL,
               provider TEXT NOT NULL, label TEXT NOT NULL DEFAULT '', region TEXT NOT NULL DEFAULT '',
+              picture TEXT NOT NULL DEFAULT '',
               payload BLOB, expires REAL, version TEXT NOT NULL, seen TEXT NOT NULL DEFAULT '{}',
               selected INTEGER NOT NULL, UNIQUE(sub,puuid)
             );
@@ -163,6 +164,9 @@ class AccountStore:
             self._db.execute("ALTER TABLE accounts ADD COLUMN seen TEXT NOT NULL DEFAULT '{}'")
         if "picture" not in cols:
             self._db.execute("ALTER TABLE accounts ADD COLUMN picture TEXT NOT NULL DEFAULT ''")
+        link_cols = {r["name"] for r in self._db.execute("PRAGMA table_info(game_links)")}
+        if "picture" not in link_cols:
+            self._db.execute("ALTER TABLE game_links ADD COLUMN picture TEXT NOT NULL DEFAULT ''")
         # Move the legacy encrypted blob unchanged, including expired entries and reveal state.
         with self._db:
             self._db.execute("""
@@ -209,7 +213,7 @@ class AccountStore:
             if not r:
                 return None
             rows = self._db.execute(
-                "SELECT id,puuid,provider,label,region,seen,payload IS NOT NULL AS live,expires "
+                "SELECT id,puuid,provider,label,region,picture,seen,payload IS NOT NULL AS live,expires "
                 "FROM game_links WHERE sub=? ORDER BY selected DESC,id", (sub,)
             ).fetchall()
         now = time.time()
@@ -218,7 +222,8 @@ class AccountStore:
             live = row["live"] and (row["expires"] is None or row["expires"] > now)
             links.append({
                 "id": row["id"], "provider": row["provider"], "label": row["label"],
-                "region": row["region"], "state": "linked" if live else "expired",
+                "region": row["region"], "picture": row["picture"] or None,
+                "state": "linked" if live else "expired",
                 "expires_at": row["expires"],
             })
         # Most recently selected first. Only an explicit switch, link or removal changes it.
@@ -409,13 +414,19 @@ class AccountStore:
                 logger.warning("Unreadable stored game login")
         return None
 
-    def name_link(self, sub: str, link_id: str, label: str) -> None:
-        """Use the verified game name as a fallback without replacing the user's label."""
+    def name_link(self, sub: str, link_id: str, label: str = "", picture: str = "") -> None:
+        """Use the verified game name as a fallback without replacing the user's label, and store the game avatar."""
         with self._lock, self._db as db:
-            db.execute(
-                "UPDATE game_links SET label=? WHERE sub=? AND id=? AND label=''",
-                (label[:48], sub, link_id),
-            )
+            if label:
+                db.execute(
+                    "UPDATE game_links SET label=? WHERE sub=? AND id=? AND label=''",
+                    (label[:48], sub, link_id),
+                )
+            if picture:
+                db.execute(
+                    "UPDATE game_links SET picture=? WHERE sub=? AND id=?",
+                    (picture[:512], sub, link_id),
+                )
 
     def update_login(self, sub: str, version: str, login: dict | None) -> bool:
         """A delayed refresh cannot resurrect an unlinked login or replace a newer sign-in."""

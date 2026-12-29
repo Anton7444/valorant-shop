@@ -166,15 +166,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     if (named || (account && account.riot.state !== 'linked')) return;
     let disposed = false;
     api.getIdentity().then((id) => {
-      if (disposed || api.getStoredToken() !== token || !id.game_name) return;
-      const riotName = `${id.game_name}${id.tag_line ? `#${id.tag_line}` : ''}`;
+      if (disposed || api.getStoredToken() !== token) return;
+      const riotName = id.game_name ? `${id.game_name}${id.tag_line ? `#${id.tag_line}` : ''}` : '';
       if (account) {
-        if (!isCn && !account.links[0]?.label) window.dispatchEvent(new Event('game-sync'));
-        saveAccount({
-          token, kind: 'google', key: `g:${account.email}`, label: account.name || account.email,
-          detail: `${account.email} · ${riotName}`, picture: account.picture ?? undefined,
-        });
-      } else if (puuid) {
+        const activeLink = account.links.find((l) => l.id === account.active_id) ?? account.links[0];
+        const needsSync = (!isCn && Boolean(riotName) && !activeLink?.label) ||
+          (Boolean(id.card_icon) && activeLink?.picture !== id.card_icon);
+        if (needsSync) window.dispatchEvent(new Event('game-sync'));
+        if (riotName) {
+          saveAccount({
+            token, kind: 'google', key: `g:${account.email}`, label: account.name || account.email,
+            detail: `${account.email} · ${riotName}`, picture: account.picture ?? undefined,
+          });
+        }
+      } else if (puuid && riotName) {
         saveAccount({
           token, kind: 'riot', key: `r:${puuid}`, label: riotName,
           detail: isCn ? 'Valorant (CN)' : 'Riot login', picture: id.card_icon ?? undefined,

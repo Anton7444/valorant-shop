@@ -33,6 +33,9 @@ test('mode labels are shared across filters, history and the battle pass', () =>
   assert.equal(en.mode('竞技模式'), 'Competitive');
   assert.equal(tw.mode('hurm'), '團隊死鬥模式');
   assert.equal(cn.mode('Team Deathmatch'), '团队乱斗');
+  assert.equal(tw.mode('skirmish2v2'), '火線交鋒 2v2');
+  assert.equal(cn.mode('SKIRMISH2V2'), '斗牛 2v2');
+  assert.equal(en.mode('skirmish2v2'), 'Skirmish 2v2');
   assert.equal(tw.mode(''), '自訂對戰');
   assert.equal(tw.mode('New queue'), 'New queue');
 });

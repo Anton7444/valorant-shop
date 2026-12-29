@@ -724,32 +724,34 @@ export default function ProfilePage() {
                 <Unavailable what={tr('Your agent roster')} />
               ) : (
                 <>
-                <div ref={roleRowRef} className="rise-in mb-4 flex flex-wrap items-center gap-2" style={staggerStyle(5)}>
-                  <span className="mr-1 text-[11px] uppercase tracking-widest text-text-secondary">{tr('Role')}</span>
-                  {roles.map((role) => (
-                    <Chip
-                      key={role}
-                      active={roleFilter.has(role)}
-                      onClick={() =>
-                        setRoleFilter((cur) => {
-                          const next = new Set(cur);
-                          if (!next.delete(role)) next.add(role);
-                          return next;
-                        })
-                      }
-                    >
-                      {roleLabel(role)}
-                    </Chip>
-                  ))}
-                  {roleFilter.size > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => setRoleFilter(new Set())}
-                      className="ml-2 text-xs text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
-                    >
-                      {tr('Clear')}
-                    </button>
-                  )}
+                <div className="rise-in mb-4 flex items-start gap-3" style={staggerStyle(5)}>
+                  <span className="shrink-0 whitespace-nowrap py-1.5 text-[11px] uppercase tracking-widest text-text-secondary">{tr('Role')}</span>
+                  <div ref={roleRowRef} className="flex flex-wrap items-center gap-2">
+                    {roles.map((role) => (
+                      <Chip
+                        key={role}
+                        active={roleFilter.has(role)}
+                        onClick={() =>
+                          setRoleFilter((cur) => {
+                            const next = new Set(cur);
+                            if (!next.delete(role)) next.add(role);
+                            return next;
+                          })
+                        }
+                      >
+                        {roleLabel(role)}
+                      </Chip>
+                    ))}
+                    {roleFilter.size > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => setRoleFilter(new Set())}
+                        className="ml-2 text-xs text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
+                      >
+                        {tr('Clear')}
+                      </button>
+                    )}
+                  </div>
                 </div>
                 <div
                   // Keyed by the filter so choosing or clearing roles remounts the tiles and replays the entrance animation.
@@ -791,32 +793,34 @@ export default function ProfilePage() {
                 <p className="py-6 text-sm text-text-secondary">{tr('No recent matches found.')}</p>
               ) : (
                 <>
-                  <div ref={modeRowRef} className="rise-in mb-4 flex flex-wrap items-center gap-2" style={staggerStyle(5)}>
-                    <span className="mr-1 text-[11px] uppercase tracking-widest text-text-secondary">{tr('Mode')}</span>
-                    {queues.map(([queue, count]) => (
-                      <Chip
-                        key={queue}
-                        active={queueFilter.has(queue)}
-                        onClick={() =>
-                          setQueueFilter((cur) => {
-                            const next = new Set(cur);
-                            if (!next.delete(queue)) next.add(queue);
-                            return next;
-                          })
-                        }
-                      >
-                        {tr(queue)} <span className="ml-1 opacity-60">{count}</span>
-                      </Chip>
-                    ))}
-                    {queueFilter.size > 0 && (
-                      <button
-                        type="button"
-                        onClick={() => setQueueFilter(new Set())}
-                        className="ml-2 text-xs text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
-                      >
-                        {tr('Clear')}
-                      </button>
-                    )}
+                  <div className="rise-in mb-4 flex items-start gap-3" style={staggerStyle(5)}>
+                    <span className="shrink-0 whitespace-nowrap py-1.5 text-[11px] uppercase tracking-widest text-text-secondary">{tr('Mode')}</span>
+                    <div ref={modeRowRef} className="flex flex-wrap items-center gap-2">
+                      {queues.map(([queue, count]) => (
+                        <Chip
+                          key={queue}
+                          active={queueFilter.has(queue)}
+                          onClick={() =>
+                            setQueueFilter((cur) => {
+                              const next = new Set(cur);
+                              if (!next.delete(queue)) next.add(queue);
+                              return next;
+                            })
+                          }
+                        >
+                          {tr.mode(queue)} <span className="ml-1 opacity-60">{count}</span>
+                        </Chip>
+                      ))}
+                      {queueFilter.size > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setQueueFilter(new Set())}
+                          className="ml-2 text-xs text-text-secondary underline-offset-2 hover:text-text-primary hover:underline"
+                        >
+                          {tr('Clear')}
+                        </button>
+                      )}
+                    </div>
                   </div>
                   <ul key={[...queueFilter].sort().join(',')} className="space-y-3">
                     {visibleMatches.map((match, index) => (

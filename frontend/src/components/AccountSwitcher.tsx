@@ -20,6 +20,18 @@ function Avatar({ picture, initial }: { picture?: string | null; initial: string
   );
 }
 
+function GameAvatar({ picture, provider }: { picture?: string | null; provider: 'riot' | 'tencent' }) {
+  const [failed, setFailed] = useState(false);
+  return picture && !failed ? (
+    <img src={picture} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)}
+      className="size-8 shrink-0 rounded-full object-cover" />
+  ) : (
+    <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-lg font-display ${provider === 'tencent' ? 'bg-sky-400/15 text-sky-300' : 'bg-accent-red/15 text-rose-300'}`}>
+      {provider === 'tencent' ? 'T' : 'R'}
+    </span>
+  );
+}
+
 const icons = {
   close: 'M6 6l12 12M18 6L6 18',
   add: 'M12 5v14M5 12h14',
@@ -182,9 +194,7 @@ export default function AccountSwitcher({ onLogout }: { onLogout: () => void }) 
                       <button type="button" key={game.id} aria-pressed={isCurrent}
                         disabled={busy || expired || isCurrent} onClick={() => void selectGame(game.id)}
                         className="my-1 flex min-h-14 w-full items-center gap-3 rounded-xl border border-transparent px-3 py-2 text-left enabled:hover:bg-white/5 aria-pressed:border-accent-teal/25 aria-pressed:bg-accent-teal/10">
-                        <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-lg font-display ${game.provider === 'tencent' ? 'bg-sky-400/15 text-sky-300' : 'bg-accent-red/15 text-rose-300'}`}>
-                          {game.provider === 'tencent' ? 'T' : 'R'}
-                        </span>
+                        <GameAvatar key={game.picture} picture={game.picture} provider={game.provider} />
                         <span className="min-w-0 flex-1">
                           <span className="block wrap-anywhere text-sm font-semibold" title={gameName(game)}>{gameName(game)}</span>
                           <span className="block truncate text-xs text-slate-400">{game.provider === 'tencent' ? `${t.tencent} · CN` : gameRegion(game)}</span>

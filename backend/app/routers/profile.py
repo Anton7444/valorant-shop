@@ -26,11 +26,15 @@ async def get_identity(session: StoreSession) -> IdentityResponse:
         identity = await cn_store.get_cn_identity(session.cn_cookies or {}, session.nickname)
         if identity.game_name and not session.nickname:
             session.nickname = identity.game_name
+        if session.account_sub and session.link_id and identity.card_icon:
+            accounts.name_link(session.account_sub, session.link_id, picture=identity.card_icon)
         return identity
     identity = await profile.get_identity(session)
-    if session.account_sub and session.link_id and identity.game_name:
+    if session.account_sub and session.link_id:
         tag = f"#{identity.tag_line}" if identity.tag_line else ""
-        accounts.name_link(session.account_sub, session.link_id, identity.game_name + tag)
+        label = (identity.game_name + tag) if identity.game_name else ""
+        if label or identity.card_icon:
+            accounts.name_link(session.account_sub, session.link_id, label, identity.card_icon or "")
     return identity
 
 

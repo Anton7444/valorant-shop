@@ -197,6 +197,22 @@ async def run():
         assert (await read(second))["active_id"] == cn1["id"]
         assert (await change("select", r1["id"])).is_success
         assert (await read(second))["seen"] == {"store": "one"}
+        with patch.object(
+            profile.profile,
+            "get_identity",
+            new=AsyncMock(
+                return_value=profile.IdentityResponse(
+                    game_name="PlayerOne",
+                    tag_line="0001",
+                    card_icon="https://media.valorant-api.com/playercards/test/smallart.png",
+                )
+            ),
+        ):
+            ident = (await client.get("/profile/identity", headers=first)).json()
+            assert ident["card_icon"] == "https://media.valorant-api.com/playercards/test/smallart.png"
+        assert next(l for l in (await read(second))["links"] if l["id"] == r1["id"])["picture"] == (
+            "https://media.valorant-api.com/playercards/test/smallart.png"
+        )
         with (
             patch.object(
                 account_session.riot_refresh,
