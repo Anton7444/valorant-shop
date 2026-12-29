@@ -211,16 +211,17 @@ def _save_link(request: Request, sub: str, login: dict, label: str) -> dict:
 
 @router.post("/account/links")
 async def link_session(body: LinkSession, request: Request) -> dict:
-    """Only accept a valid game session issued by this backend, never client-supplied player IDs."""
+    """Only Tencent sessions can be linked here. Riot requires the cookie verification flow."""
     _, sub = _current(request)
     session = store.get_valid(body.session_token)
     if not session or session.account_sub:
         raise HTTPException(409, "Game sign-in expired. Sign in again.")
-    if session.shard == "cn":
-        cn = session.cn_cookies or {}
-        seed = cn.get("userId") or cn.get("openid")
-        if not seed or session.puuid != f"cn:{seed}":
-            raise HTTPException(409, "Tencent did not return an account ID. Scan again.")
+    if session.shard != "cn":
+        raise HTTPException(400, "Temporary Riot sign-ins cannot be linked. Use Riot cookies instead.")
+    cn = session.cn_cookies or {}
+    seed = cn.get("userId") or cn.get("openid")
+    if not seed or session.puuid != f"cn:{seed}":
+        raise HTTPException(409, "Tencent did not return an account ID. Scan again.")
     login = {
         "puuid": session.puuid, "shard": session.shard, "region": session.region,
         "access_token": session.access_token, "entitlements": session.entitlements_token,

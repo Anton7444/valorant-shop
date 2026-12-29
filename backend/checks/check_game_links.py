@@ -211,8 +211,18 @@ async def run():
         assert not accounts.update_login("a", stale[1], stale[0])
         assert accounts.get_login("a", r1["id"]) is None
         short = sessions.create(SessionData("fixture", "fixture", "short", "ap", "ap"))
-        await client.post("/account/links", headers=first, json={"session_token": short})
-        with patch("time.time", return_value=time.time() + 86400):
+        before = await read(second)
+        denied = await client.post(
+            "/account/links", headers=first, json={"session_token": short, "label": "Other#1234"}
+        )
+        assert denied.status_code == 400
+        assert sessions.get_valid(short).puuid == "short"
+        for endpoint in ("/account/links", "/account/riot"):
+            response = await client.post(endpoint, headers=first, json={"label": "Other#1234"})
+            assert response.status_code == 422
+        assert (await read(second)) == before
+        assert (await change("select", cn1["id"])).is_success
+        with patch("time.time", return_value=time.time() + 31 * 86400):
             assert (await read(second))["riot"]["state"] == "expired"
             assert (await client.get("/store/daily", headers=first)).status_code == 409
         await client.post("/account/delete", headers=first)

@@ -21,7 +21,7 @@ A web app for Valorant players. Sign in with your Riot account to see your daily
 
 Sign in with Google and open **Settings → Linked game accounts**. Add Riot accounts or scan with QQ or WeChat for Tencent. Use the header account menu to switch. All devices signed in to the same Google account share the linked list and selected player. Open tabs check when focused and every 15 seconds while visible.
 
-- A Riot redirect or saved game sign-in keeps its session expiry. For automatic Riot renewal, choose **Link with automatic renewal** only on a server you trust. Tencent sign-ins last up to 30 days and may require another scan sooner.
+- Riot linking requires verified cookies. Only use a server you trust. Localhost redirects are temporary browser sign-ins and cannot be linked. An optional nickname only labels a verified login. Tencent sign-ins last up to 30 days and may require another scan sooner.
 - **Unlink** removes one stored game login across devices. A separately saved browser sign-in remains independent. Google settings and favorites are shared, and store reveals belong to each player. Email checks follow the selected Riot login.
 - Tencent supports the daily store, available night market and accessory offers, recent matches and rank. The inventory page displays skins from the player's showcase when available. Wallet balances, battle pass and complete inventory coverage are unavailable.
 
