@@ -1,20 +1,21 @@
 import AgentPortrait from '../components/AgentPortrait';
-import MatchDetails from '../components/MatchDetails';
+import { tencentBoard, type ScoreRow } from '../utils/scoreboard';
 import { matchAgent, matchMap } from '../utils/matchAssets';
 import { normalizeQueue } from '../context/translate';
-import { useText } from '../context/useText';
+import { useText, type Translate } from '../context/useText';
 import RollingNumber from '../components/RollingNumber';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import * as api from '../api/client';
-import type { AgentInfo, MatchSummary, ProfileResponse } from '../types';
+import type { AgentInfo, CNPlayer, MatchSummary, ProfileResponse, TeamSummary } from '../types';
 import { useWeapons } from '../hooks/useWeapons';
 import { useBackgroundBrightness } from '../utils/backgroundArt';
 import { useRankIcons } from '../hooks/useRankIcons';
 import { useLanguage } from '../context/useLanguage';
 import { localizedName } from '../context/languageNames';
 import AppHeader from '../components/AppHeader';
+import ScrollFade from '../components/ScrollFade';
 import { useRovingArrows } from '../hooks/useRovingArrows';
 import { ProfileSkeleton } from '../components/Skeletons';
 import { staggerStyle, trackPointer } from '../utils/spotlight';
@@ -25,25 +26,6 @@ function SectionTitle({ children, hint, index = 4 }: { children: React.ReactNode
       <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">{children}</h2>
       {hint && <span className="text-xs text-text-secondary">{hint}</span>}
     </div>
-  );
-}
-
-function ProfileSection({ title, hint, children }: { title: string; hint?: string; children: React.ReactNode }) {
-  // Leave recent matches within reach on a phone. Keep the desktop layout expanded.
-  const [expanded, setExpanded] = useState(() => window.matchMedia('(min-width: 768px)').matches);
-  return (
-    <section>
-      <h2>
-        <button type="button" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}
-          className="flex w-full items-center gap-3 border-b border-border pb-3 text-left">
-          <span className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">{title}</span>
-          <span className="flex-1 text-xs text-text-secondary">{hint}</span>
-          <svg aria-hidden="true" className={`size-4 shrink-0 text-text-secondary transition-transform ${expanded ? 'rotate-180' : ''}`}
-            fill="none" stroke="currentColor" strokeWidth="2" viewBox="0 0 24 24"><path d="M6 9l6 6 6-6" /></svg>
-        </button>
-      </h2>
-      <div hidden={!expanded} className="pt-4">{children}</div>
-    </section>
   );
 }
 
@@ -64,10 +46,10 @@ function CurrencyTile({
   index: number;
 }) {
   return (
-    <div className="rise-in rounded-lg border border-border bg-bg-card p-2 sm:px-4 sm:py-3" style={staggerStyle(index)}>
-      <div className="text-[10px] uppercase text-text-secondary sm:text-[11px] sm:tracking-widest">{label}</div>
-      <div className="mt-1 text-base font-semibold sm:text-2xl" style={{ color: accent ?? 'var(--color-text-primary)' }}>
-        {value == null ? '—' : <RollingNumber value={value} />}
+    <div className="rise-in rounded-lg border border-border bg-bg-card px-4 py-3" style={staggerStyle(index)}>
+      <div className="text-[11px] uppercase tracking-widest text-text-secondary">{label}</div>
+      <div className="mt-1 text-2xl font-semibold" style={{ color: accent ?? 'var(--color-text-primary)' }}>
+        <RollingNumber value={value ?? 0} />
       </div>
     </div>
   );
@@ -94,6 +76,178 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
     >
       {children}
     </button>
+  );
+}
+
+const COLUMNS: { key: string; label: string; render: (p: ScoreRow) => React.ReactNode }[] = [
+  { key: 'acs', label: 'ACS', render: (p) => p.acs },
+  { key: 'k', label: 'K', render: (p) => p.kills },
+  { key: 'd', label: 'D', render: (p) => p.deaths },
+  { key: 'a', label: 'A', render: (p) => p.assists },
+  {
+    key: 'pm',
+    label: '+/-',
+    render: (p) => p.plus_minus == null ? null : (
+      <span className={p.plus_minus > 0 ? 'text-accent-teal' : p.plus_minus < 0 ? 'text-accent-red' : ''}>
+        {p.plus_minus > 0 ? `+${p.plus_minus}` : p.plus_minus}
+      </span>
+    ),
+  },
+  { key: 'kd', label: 'K/D', render: (p) => p.kd?.toFixed(1) },
+  {
+    key: 'dda',
+    label: 'DDΔ',
+    render: (p) => p.dda == null ? null : (
+      <span className={p.dda > 0 ? 'text-accent-teal' : p.dda < 0 ? 'text-accent-red' : ''}>
+        {p.dda > 0 ? `+${p.dda}` : p.dda}
+      </span>
+    ),
+  },
+  { key: 'adr', label: 'ADR', render: (p) => p.adr?.toFixed(1) },
+  { key: 'hs', label: 'HS%', render: (p) => p.hs_pct == null ? null : `${p.hs_pct}%` },
+  { key: 'fk', label: 'FK', render: (p) => p.first_kills },
+  { key: 'fd', label: 'FD', render: (p) => p.first_deaths },
+];
+
+// "TEAM_1" -> "Team 1"; names like "Red" / "Blue" are kept.
+function teamLabel(teamId: string, tr: Translate): string {
+  const numbered = /^team_?(\d+)$/i.exec(teamId);
+  return numbered ? tr('Team {0}', numbered[1]) : tr(teamId);
+}
+
+function Scoreboard({ match }: { match: { players: ScoreRow[]; teams: TeamSummary[] } }) {
+  const columns = match.players.some((p) => p.plants != null || p.defuses != null) ? [
+    ...COLUMNS,
+    { key: 'plants', label: 'Plants', render: (p: ScoreRow) => p.plants },
+    { key: 'defuses', label: 'Defuses', render: (p: ScoreRow) => p.defuses },
+  ] : COLUMNS;
+  const tr = useText();
+  const { localizedNames } = useLanguage();
+  const rankIcons = useRankIcons();
+  // Group players by team (a mode without teams is one group), best team first:
+  // winners, then rounds won, then the team's combined score.
+  const grouped = match.teams.length
+    ? match.teams
+        .map((team) => {
+          const players = match.players.filter((p) => p.team_id === team.team_id);
+          return { team, players, total: players.reduce((sum, p) => sum + (p.score ?? 0), 0) };
+        })
+        .sort(
+          (a, b) =>
+            Number(b.team.won === true) - Number(a.team.won === true) ||
+            (b.team.rounds_won ?? 0) - (a.team.rounds_won ?? 0) ||
+            b.total - a.total,
+        )
+    : [{ team: null, players: match.players, total: 0 }];
+
+  // Free-for-all modes (e.g. Ability Draft Arena) make every player their own "team" with a
+  // player-id as its name; show one ranked list instead of a header per player.
+  const freeForAll = grouped.length > 2 && grouped.every((g) => g.players.length <= 1);
+  const groups = freeForAll
+    ? [{ team: null, players: grouped.flatMap((g) => g.players), total: 0 }]
+    : grouped;
+  // In a free-for-all every player is their own team: show their placement, green for the winner.
+  const placements = new Map<string, { place: number; won: boolean | null }>();
+  if (freeForAll) {
+    grouped.forEach((g, i) => g.players.forEach((p) => placements.set(p.puuid, { place: i + 1, won: g.team?.won ?? null })));
+  }
+
+  const noRounds = match.teams.every((t) => !t.rounds_won);
+
+  return (
+    <ScrollFade className="border-t border-border bg-bg-primary/40">
+      {groups.map(({ team, players }, groupIndex) => {
+        const color =
+          team?.won === true ? 'var(--color-accent-teal)' : team?.won === false ? 'var(--color-accent-red)' : 'var(--color-text-secondary)';
+        return (
+          <table key={team?.team_id ?? groupIndex} className="w-full min-w-[820px] table-fixed border-collapse text-sm">
+            {/* Fixed widths keep both teams' columns lined up */}
+            <colgroup>
+              <col className="w-[30%]" />
+              <col className="w-[7%]" />
+              {columns.map((c) => <col key={c.key} />)}
+            </colgroup>
+            <thead>
+              <tr className="text-[11px] uppercase tracking-wider text-text-secondary" style={{ backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)` }}>
+                <th className="px-3 py-2 text-left font-semibold" style={{ color }}>
+                  {team
+                    ? `${groups.length > 2 ? `#${groupIndex + 1} · ` : ''}${teamLabel(team.team_id, tr)}${team.rounds_won !== null && !noRounds ? ` · ${team.rounds_won}` : ''}`
+                    : tr('Players')}
+                </th>
+                <th className="px-2 py-2 text-left font-semibold">{tr('Rank')}</th>
+                {columns.map((c) => (
+                  <th key={c.key} title={tr(c.label)} aria-label={tr(c.label)} className="px-2 py-2 text-right font-semibold">
+                    {c.label.length > 3 ? tr(c.label) : c.label}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {players.map((player) => {
+                const fallback = matchAgent(player.agent_name, player.agent_uuid)?.names[tr.locale] ?? player.agent_name;
+                const agent = player.agent_uuid ? localizedName(player.agent_uuid, fallback, localizedNames) : player.agent_name;
+                return (
+                  <tr key={player.puuid} className={player.is_me ? 'bg-white/5' : ''}>
+                    <td className="px-3 py-1.5">
+                      <div className="flex items-center gap-2.5">
+                        {placements.has(player.puuid) && (
+                          <span
+                            className="w-7 shrink-0 text-right text-xs font-bold"
+                            style={{
+                              color:
+                                placements.get(player.puuid)!.won === true
+                                  ? 'var(--color-accent-teal)'
+                                  : placements.get(player.puuid)!.won === false
+                                    ? 'var(--color-accent-red)'
+                                    : 'var(--color-text-secondary)',
+                            }}
+                          >
+                            #{placements.get(player.puuid)!.place}
+                          </span>
+                        )}
+                        <div className="relative shrink-0">
+                          {player.agent_icon ? (
+                            <img src={player.agent_icon} alt={agent} onError={(e) => {
+                              if (e.currentTarget.src === player.agent_icon) e.currentTarget.src = api.thumb(player.agent_icon, 160);
+                            }} loading="lazy" className="h-9 w-9 rounded-sm bg-bg-secondary object-cover" />
+                          ) : (
+                            <div className="h-9 w-9 rounded-sm bg-bg-secondary" />
+                          )}
+                          {player.level !== null && (
+                            <span className="absolute -bottom-1 left-0 rounded-sm bg-black/70 px-1 text-[9px] leading-tight text-white">
+                              {player.level}
+                            </span>
+                          )}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="truncate text-text-primary">
+                            {player.game_name ?? <span className="text-text-secondary">{tr('Hidden')}</span>}
+                            {player.tag_line && <span className="ml-1 text-xs text-text-secondary">#{player.tag_line}</span>}
+                          </div>
+                          {player.agent_uuid && <div className="truncate text-[11px] text-text-secondary">{agent}</div>}
+                        </div>
+                      </div>
+                    </td>
+                    <td className="whitespace-nowrap px-2 py-1.5 text-xs text-text-secondary">
+                      {rankIcons[player.rank.toLowerCase()] ? (
+                        <img src={rankIcons[player.rank.toLowerCase()]} alt={tr.rank(player.rank)} title={tr.rank(player.rank)} className="h-8 w-8 object-contain" />
+                      ) : (
+                        tr.rank(player.rank)
+                      )}
+                    </td>
+                    {columns.map((c) => (
+                      <td key={c.key} className="px-2 py-1.5 text-right font-semibold tabular-nums text-text-primary">
+                        {c.render(player) ?? '–'}
+                      </td>
+                    ))}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        );
+      })}
+    </ScrollFade>
   );
 }
 
@@ -130,25 +284,53 @@ function RankChange({ rr, rank, after, compact = false }: { rr: number; rank?: s
   );
 }
 
-function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
+function MatchBoard({ match, onLoaded }: { match: MatchSummary; onLoaded: (id: string, rows: CNPlayer[]) => void }) {
+  const tr = useText();
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
+  const { cn_page, match_id } = match;
+  useEffect(() => {
+    if (!cn_page) return;
+    let active = true;
+    api.getScoreboard(match_id, cn_page).then((rows) => {
+      if (!active) return;
+      if (rows.length) onLoaded(match_id, rows);
+      else setFailed(true);
+    }).catch(() => { if (active) setFailed(true); });
+    return () => { active = false; };
+  }, [cn_page, match_id, attempt, onLoaded]);
+  return failed ? (
+    <button type="button" className="w-full py-3 text-xs text-accent-teal" onClick={() => { setFailed(false); setAttempt((n) => n + 1); }}>
+      {tr('Retry scoreboard')}
+    </button>
+  ) : <p role="status" className="py-3 text-center text-xs text-text-secondary">{tr('Loading…')}</p>;
+}
+
+function MatchRow({ match, index, board, onLoaded }: {
+  match: MatchSummary;
+  index: number;
+  board?: ReturnType<typeof tencentBoard>;
+  onLoaded: (id: string, rows: CNPlayer[]) => void;
+}) {
+  const cn = !!match.cn_page;
   const tr = useText();
   const { localizedNames } = useLanguage();
   const artBrightness = useBackgroundBrightness();
-  const me = match.players.find((p) => p.is_me);
+  const me = (board ?? match).players.find((p) => p.is_me);
   // Modes without round wins (e.g. Ability Draft Arena) report 0:0 for everyone.
   const noRounds = match.rounds_won === 0 && match.rounds_lost === 0;
   const result = noRounds || (match.won === null && match.rounds_won === null) ? 'Match' : match.won === true ? 'Win' : match.won === false ? 'Loss' : 'Draw';
   const color =
     match.won === true ? 'var(--color-accent-teal)' : match.won === false ? 'var(--color-accent-red)' : 'var(--color-text-secondary)';
-  const hero = matchAgent(match.agent_name, match.agent_uuid);
-  const map = matchMap(match.map_name, match.map_uuid);
+  const hero = cn ? matchAgent(match.agent_name, match.agent_uuid) : undefined;
+  const map = cn ? matchMap(match.map_name, match.map_uuid) : undefined;
   const agent = hero?.names[tr.locale] ?? localizedName(match.agent_uuid ?? '', match.agent_name, localizedNames);
   const mapName = map?.names[tr.locale] ?? localizedName(match.map_uuid ?? '', match.map_name, localizedNames);
   const title = [mapName, agent].filter((s) => s && !/^(unknown|未知)$/i.test(s)).join(' · ');
   const rr = match.queue.toLowerCase() === 'competitive' ? match.rr_change : null;
   const mapId = map?.uuid ?? match.map_uuid;
   const mapArt = mapId ? `https://media.valorant-api.com/maps/${mapId}/splash.png` : null;
-  const expandable = !!match.cn_page || match.players.length > 0;
+  const expandable = cn || match.players.length > 0;
   const minutes = Math.round(match.length_secs / 60);
   const kd = match.deaths === 0 ? match.kills.toFixed(1) : (match.kills / match.deaths).toFixed(2);
   const [open, setOpen] = useState(false);
@@ -184,7 +366,7 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
       >
         {mapArt && (
           <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-            <img src={api.thumb(mapArt)} loading="lazy" decoding="async" fetchPriority="low" alt="" className="h-full w-full object-cover" style={{ opacity: artBrightness / 100 }} onError={(event) => { event.currentTarget.hidden = true; }} />
+            <img src={cn ? api.thumb(mapArt) : mapArt} loading="lazy" decoding="async" fetchPriority="low" alt="" className="h-full w-full object-cover" style={{ opacity: artBrightness / 100 }} onError={(event) => { event.currentTarget.hidden = true; }} />
             <span className="absolute inset-0 bg-[linear-gradient(90deg,#0b1521eb_0%,#0b1521bc_28%,#0b152152_53%,#0b1521d9_78%,#0b1521f2_100%)] max-sm:bg-black/35" />
           </span>
         )}
@@ -216,11 +398,11 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
           {rr != null && <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} />}
         </div>
         <div className="hidden w-[8.5rem] shrink-0 items-center justify-between text-center md:flex">
-          {(me || match.acs != null) && !noRounds &&
+          {me && !noRounds &&
             [
-              ['ACS', me?.acs ?? match.acs ?? '–'],
-              ['ADR', me?.adr != null ? me.adr.toFixed(0) : '–'],
-              ['HS%', me?.hs_pct != null ? `${me.hs_pct}%` : '–'],
+              ['ACS', me.acs || '–'],
+              ['ADR', me.adr ? me.adr.toFixed(0) : '–'],
+              ['HS%', me.hs_pct ? `${me.hs_pct}%` : '–'],
             ].map(([label, value]) => (
               <div key={label} className="w-10">
                 <div className="text-sm font-bold tabular-nums text-text-primary">{value}</div>
@@ -261,7 +443,9 @@ function MatchRow({ match, index }: { match: MatchSummary; index: number }) {
           }`}
         >
           <div className="min-h-0 overflow-hidden">
-            <MatchDetails match={match} />
+            {match.cn_page && !board
+              ? <MatchBoard match={match} onLoaded={onLoaded} />
+              : <Scoreboard match={board ?? match} />}
           </div>
         </div>
       )}
@@ -311,7 +495,7 @@ function PerformanceSection({
   const [showAllWeapons, setShowAllWeapons] = useState(false);
 
   const hits = matches.reduce(
-    (acc, m) => m.cn_page ? acc : ({ head: acc.head + (m.head_hits ?? 0), body: acc.body + (m.body_hits ?? 0), leg: acc.leg + (m.leg_hits ?? 0) }),
+    (acc, m) => ({ head: acc.head + (m.head_hits ?? 0), body: acc.body + (m.body_hits ?? 0), leg: acc.leg + (m.leg_hits ?? 0) }),
     { head: 0, body: 0, leg: 0 },
   );
   const totalHits = hits.head + hits.body + hits.leg;
@@ -319,8 +503,7 @@ function PerformanceSection({
   const roleOf = new Map(agents.map((a) => [a.uuid, a]));
   const roleStats = new Map<string, { games: number; wins: number; losses: number; k: number; d: number; a: number; icon: string }>();
   for (const m of matches) {
-    const uuid = m.agent_uuid || matchAgent(m.agent_name)?.uuid;
-    const agent = uuid ? roleOf.get(uuid) : undefined;
+    const agent = m.agent_uuid ? roleOf.get(m.agent_uuid) : undefined;
     if (!agent?.role) continue;
     const r = roleStats.get(agent.role) ?? { games: 0, wins: 0, losses: 0, k: 0, d: 0, a: 0, icon: agent.role_icon ?? '' };
     r.games += 1;
@@ -344,21 +527,26 @@ function PerformanceSection({
   const shownWeapons = showAllWeapons ? weaponRows : weaponRows.slice(0, 5);
   const pct = (n: number) => (totalHits ? ((100 * n) / totalHits).toFixed(1) : '0.0');
 
-  if (!totalHits && !roleStats.size && !weaponRows.length) return null;
+  if (!matches.length) return null;
+  const partial = matches.some((m) => m.cn_page);
+  const withHits = matches.filter((m) => m.head_hits != null && m.body_hits != null && m.leg_hits != null).length;
+  const hint = partial ? tr('{0} matches · Hit data for {1}', matches.length, withHits)
+    : tr('From {0} loaded matches (follows the mode filter)', matches.length);
   return (
-    <ProfileSection title={tr('Performance')} hint={tr('{0} matches', matches.length)}>
+    <section>
+      <SectionTitle hint={hint}>{tr('Performance')}</SectionTitle>
 
-      {totalHits > 0 && <div className="grid grid-cols-3 gap-3 rounded-lg border border-border bg-bg-card p-4">
+      <div className="grid grid-cols-3 gap-3 rounded-lg border border-border bg-bg-card p-4">
         {([['head', hits.head], ['body', hits.body], ['legs', hits.leg]] as const).map(([zone, n]) => (
           <div key={zone} className="flex items-center gap-3 max-[420px]:flex-col max-[420px]:text-center">
             <BodyFigure zone={zone} />
             <div>
-              <div className="text-2xl font-bold tabular-nums text-text-primary">{pct(n)}%</div>
-              <div className="text-xs tabular-nums text-text-secondary">{n.toLocaleString()}</div>
+              <div className="text-2xl font-bold tabular-nums text-text-primary">{partial && !withHits ? '—' : `${pct(n)}%`}</div>
+              <div className="text-xs tabular-nums text-text-secondary">{partial && !withHits ? tr(zone) : n.toLocaleString()}</div>
             </div>
           </div>
         ))}
-      </div>}
+      </div>
 
       {roleStats.size > 0 && (
         <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -425,33 +613,7 @@ function PerformanceSection({
           )}
         </div>
       )}
-    </ProfileSection>
-  );
-}
-
-function MatchStats({ matches }: { matches: MatchSummary[] }) {
-  const tr = useText();
-  if (!matches.length) return null;
-  const wins = matches.filter((m) => m.won === true).length;
-  const losses = matches.filter((m) => m.won === false).length;
-  const kills = matches.reduce((sum, m) => sum + m.kills, 0);
-  const deaths = matches.reduce((sum, m) => sum + m.deaths, 0);
-  const stats = [
-    ['W-L', `${wins} / ${losses}`],
-    ['Win rate', wins + losses ? `${Math.round(100 * wins / (wins + losses))}%` : '—'],
-    ['K/D', deaths ? (kills / deaths).toFixed(2) : '—'],
-  ];
-  return (
-    <div>
-      <dl className="grid grid-cols-3 gap-2">
-        {stats.map(([label, value]) => (
-          <div key={label} className="rounded-lg border border-border bg-bg-card p-3">
-            <dt className="text-xs text-text-secondary">{tr(label)}</dt>
-            <dd className="mt-2 text-xl font-semibold tabular-nums text-text-primary">{value}</dd>
-          </div>
-        ))}
-      </dl>
-    </div>
+    </section>
   );
 }
 
@@ -498,6 +660,10 @@ export default function ProfilePage() {
   const [loadingMore, setLoadingMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);
   const canLoadMore = hasMore ?? profile?.has_more_matches ?? false;
+  const [details, setDetails] = useState(new Map<string, CNPlayer[]>());
+  const onLoaded = useCallback((id: string, rows: CNPlayer[]) => {
+    setDetails((prev) => new Map(prev).set(id, rows));
+  }, []);
   const allMatches = useMemo(() => [...(profile?.matches ?? []), ...moreMatches], [profile, moreMatches]);
 
   function loadMore() {
@@ -532,10 +698,29 @@ export default function ProfilePage() {
   const visibleMatches = allMatches.filter(
     (m) => queueFilter.size === 0 || queueFilter.has(normalizeQueue(m.queue)),
   );
+  const boards = useMemo(() => {
+    const result = new Map<string, ReturnType<typeof tencentBoard>>();
+    for (const match of allMatches) {
+      const rows = details.get(match.match_id);
+      if (rows) result.set(match.match_id, tencentBoard(match, rows));
+    }
+    return result;
+  }, [details, allMatches]);
+  const performanceMatches = visibleMatches.map((m) => {
+    if (!m.cn_page) return m;
+    const me = boards.get(m.match_id)?.mine;
+    const hasHits = me?.head_hits != null && me.body_hits != null && me.leg_hits != null;
+    return {
+      ...m, agent_uuid: matchAgent(m.agent_name, m.agent_uuid)?.uuid ?? m.agent_uuid,
+      head_hits: hasHits ? me.head_hits! : undefined,
+      body_hits: hasHits ? me.body_hits! : undefined,
+      leg_hits: hasHits ? me.leg_hits! : undefined,
+    };
+  });
   const [roleFilter, setRoleFilter] = useState<Set<string>>(new Set());
   const { language } = useLanguage();
   const agents = useMemo(() => {
-    if (profile?.agents.length) return profile.agents;
+    if (!cn || profile?.agents.length) return profile?.agents ?? [];
     // A match proves that an agent was played, not that the account owns it.
     const recent = new Map<string, AgentInfo>();
     for (const m of allMatches) {
@@ -547,7 +732,7 @@ export default function ProfilePage() {
       });
     }
     return [...recent.values()];
-  }, [profile, allMatches, language]);
+  }, [profile, allMatches, language, cn]);
   const roles = useMemo(() => {
     const present = new Set(agents.map((a) => a.role).filter(Boolean));
     return [...ROLE_ORDER.filter((r) => present.has(r)), ...[...present].filter((r) => !ROLE_ORDER.includes(r))];
@@ -556,13 +741,12 @@ export default function ProfilePage() {
   const roleLabel = (role: string) => ROLE_NAMES[language]?.[role] ?? role;
   const ownedCount = profile?.agents.filter((a) => a.owned).length ?? 0;
   const unavailable = new Set(profile?.unavailable ?? []);
-  const rank = profile?.rank || allMatches.find((m) => m.rank_after)?.rank_after;
 
   return (
     <div className="min-h-dvh">
       <AppHeader wallet={profile?.wallet} />
 
-      <main id="main" className="mx-auto max-w-6xl space-y-6 px-4 py-6 md:space-y-12 md:py-10">
+      <main id="main" className="mx-auto max-w-6xl space-y-12 px-4 py-10">
         {loading ? (
           <ProfileSkeleton />
         ) : error || !profile ? (
@@ -586,22 +770,26 @@ export default function ProfilePage() {
                 </h1>
                 <p className="mt-1 text-xs text-text-secondary">
                   {profile.level !== null ? tr('Level {0} ·', profile.level) + ' ' : ''}
-                  <span className="text-accent-teal">
-                    {cn ? tr('Tencent · PC') : 'Riot'}{rank && ` · ${tr.rank(rank)}`}
-                  </span>
+                  {cn ? <span className="text-accent-teal">{tr('Tencent · PC')} {profile.rank && `· ${tr.rank(profile.rank)}`}</span> :
+                    <span className="font-mono">{profile.puuid.slice(0, 8)}</span>}
                 </p>
               </div>
-              <div className="grid grid-cols-3 gap-2">
-                <CurrencyTile label={tr('Valorant Points')} value={profile.wallet?.valorant_points} index={1} />
-                <CurrencyTile label={tr('Radianite')} value={profile.wallet?.radianite_points} accent="var(--color-accent-teal)" index={2} />
-                <CurrencyTile label={tr('Kingdom Credits')} value={profile.wallet?.kingdom_credits} accent="#e8c15a" index={3} />
-              </div>
+              {unavailable.has('wallet') || !profile.wallet ? (
+                <Unavailable what={tr('Your balances')} />
+              ) : (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+                  <CurrencyTile label={tr('Valorant Points')} value={profile.wallet.valorant_points} index={1} />
+                  <CurrencyTile label={tr('Radianite')} value={profile.wallet.radianite_points} accent="var(--color-accent-teal)" index={2} />
+                  <CurrencyTile label={tr('Kingdom Credits')} value={profile.wallet.kingdom_credits} accent="#e8c15a" index={3} />
+                </div>
+              )}
             </section>
 
-            <ProfileSection title={tr('Agents')} hint={profile.agents.length
-              ? tr('{0} / {1} unlocked', ownedCount, profile.agents.length)
-              : agents.length ? tr('Recently played') : undefined}>
-              {!agents.length ? (
+            <section>
+              <SectionTitle hint={profile.agents.length ? tr('{0} / {1} unlocked', ownedCount, profile.agents.length) : agents.length ? tr('Recently played') : undefined}>
+                {tr('Agents')}
+              </SectionTitle>
+              {!agents.length && unavailable.has('agents') ? (
                 <Unavailable what={tr('Your agent roster')} />
               ) : (
                 <>
@@ -650,7 +838,7 @@ export default function ProfilePage() {
                             agent.owned !== false ? '' : 'opacity-35 grayscale'
                           }`}
                         >
-                          <AgentPortrait uuid={agent.uuid} icon={agent.icon} name={name} tile />
+                          <AgentIcon src={agent.icon} alt={name} />
                           <div className="truncate px-1 py-1.5 text-[11px] text-text-primary">{name}</div>
                         </div>
                       </div>
@@ -659,19 +847,24 @@ export default function ProfilePage() {
                 </div>
                 </>
               )}
-            </ProfileSection>
+            </section>
 
             {!unavailable.has('matches') && (
-              <PerformanceSection matches={visibleMatches} agents={agents} roleLabel={roleLabel} language={language} />
+              <PerformanceSection matches={performanceMatches} agents={agents} roleLabel={roleLabel} language={language} />
             )}
 
             <section>
-              <SectionTitle>{tr('Recent matches')}</SectionTitle>
+              <SectionTitle hint={cn ? undefined : tr('Click a match for the full scoreboard')}>
+                {cn ? tr('Recent matches') : tr('Match history')}
+              </SectionTitle>
               {unavailable.has('matches') ? (
-                <div className="space-y-2">
+                cn ? (
+                  <div className="space-y-2">
+                    <p role="alert" className="text-sm text-text-secondary">{tr('Could not load PC match history. Try again.')}</p>
+                    <button onClick={retry} className="py-2 text-sm text-accent-teal hover:underline">{tr('Retry')}</button>
+                  </div>
+                ) :
                   <Unavailable what={tr('Your match history')} />
-                  <button onClick={retry} className="py-2 text-sm text-accent-teal hover:underline">{tr('Retry')}</button>
-                </div>
               ) : profile.matches.length === 0 ? (
                 <p className="py-6 text-sm text-text-secondary">{tr('No recent matches found.')}</p>
               ) : (
@@ -705,10 +898,9 @@ export default function ProfilePage() {
                       )}
                     </div>
                   </div>
-                  <div className="mb-4"><MatchStats matches={visibleMatches} /></div>
                   <ul key={[...queueFilter].sort().join(',')} className="space-y-3">
                     {visibleMatches.map((match, index) => (
-                      <MatchRow key={match.match_id} match={match} index={index} />
+                      <MatchRow key={match.match_id} match={match} index={index} board={boards.get(match.match_id)} onLoaded={onLoaded} />
                     ))}
                   </ul>
                   {canLoadMore && (
@@ -730,6 +922,27 @@ export default function ProfilePage() {
           </>
         )}
       </main>
+    </div>
+  );
+}
+
+/* Square icon with a shimmering placeholder that fades out once the picture has arrived */
+function AgentIcon({ src, alt }: { src: string; alt: string }) {
+  const [loaded, setLoaded] = useState(false);
+  return (
+    <div className={`relative aspect-square w-full ${loaded ? '' : 'skeleton !border-0'}`}>
+      <img
+        src={src}
+        alt={alt}
+        decoding="async"
+        onLoad={() => setLoaded(true)}
+        onError={(e) => {
+          if (e.currentTarget.src === src && api.thumb(src, 160) !== src) e.currentTarget.src = api.thumb(src, 160);
+          else setLoaded(true);
+        }}
+        ref={(img) => { if (img?.complete) setLoaded(true); }}
+        className={`h-full w-full object-cover transition-opacity duration-300 ${loaded ? 'opacity-100' : 'opacity-0'}`}
+      />
     </div>
   );
 }

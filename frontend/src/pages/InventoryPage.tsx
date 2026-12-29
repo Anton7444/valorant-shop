@@ -15,7 +15,8 @@ import CurrencyIcon from '../components/CurrencyIcon';
 
 export default function InventoryPage() {
   const tr = useText();
-  const { dispatch } = useAuth();
+  const { state, dispatch } = useAuth();
+  const cn = state.puuid?.startsWith('cn:');
   const navigate = useNavigate();
   const { localizedNames, language } = useLanguage();
   const [skins, setSkins] = useState<OwnedSkin[]>([]);
@@ -73,7 +74,7 @@ export default function InventoryPage() {
       <main id="main" className="mx-auto max-w-6xl px-4 py-10">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">
-            {tr('Skins')} {!loading && !error && <span className="text-text-secondary">({skins.length})</span>}
+            {cn ? tr('Skins') : tr('My skins')} {!loading && !error && <span className="text-text-secondary">({skins.length})</span>}
           </h2>
           <SearchInput
             value={query}
@@ -83,7 +84,7 @@ export default function InventoryPage() {
           />
         </div>
 
-        {!loading && !error && totals && (
+        {!loading && !error && totals?.value_vp != null && (
           <div className="mb-6 grid grid-cols-3 gap-3 rounded-lg border border-border bg-bg-card p-3 text-center sm:text-left">
             <div>
               <div className="text-[11px] uppercase tracking-wider text-text-secondary">{language === 'en-US' ? 'Inventory value' : language === 'zh-TW' ? '庫存價值' : '库存价值'}</div>
@@ -96,14 +97,14 @@ export default function InventoryPage() {
                 }
               >
                 <CurrencyIcon kind="vp" className="h-5 w-5" />
-                {totals.estimated_count || totals.unpriced_count ? '≈ ' : ''}{totals.value_vp?.toLocaleString() ?? '—'}
+                {totals.estimated_count || totals.unpriced_count ? '≈ ' : ''}{totals.value_vp.toLocaleString()}
               </div>
             </div>
             <div>
               <div className="text-[11px] uppercase tracking-wider text-text-secondary">{language === 'en-US' ? 'RP used' : language === 'zh-TW' ? '已用R點' : '已用R点'}</div>
               <div className="mt-1 flex items-center justify-center gap-1.5 text-lg font-bold text-text-primary sm:justify-start">
                 <CurrencyIcon kind="rp" className="h-5 w-5" />
-                {totals.rp_used?.toLocaleString() ?? '—'}
+                {(totals.rp_used ?? 0).toLocaleString()}
               </div>
             </div>
             <div>
@@ -141,7 +142,7 @@ export default function InventoryPage() {
             <button onClick={retry} className="text-sm text-accent-teal underline">{tr('Retry')}</button>
           </div>
         ) : filtered.length === 0 ? (
-          <p className="py-20 text-center text-text-secondary">{tr('No skins found.')}</p>
+          <p className="py-20 text-center text-text-secondary">{cn && !hasFilters ? tr('This character has no showcased skins.') : tr('No skins found.')}</p>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
             {filtered.map((skin, index) => (
