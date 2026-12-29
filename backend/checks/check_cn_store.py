@@ -18,6 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.update(ACCOUNT_DB=":memory:", ACCOUNT_KEY=Fernet.generate_key().decode())
 
 from app.routers import auth as auth_router
+from app.routers import profile as profile_router
 from app.routers import store as store_router
 from app.services import cn_store
 from app.session_store import store
@@ -57,6 +58,16 @@ def _fake_cn_transport(calls: list[tuple[str, dict, dict]], *, expire_first_stor
                     "data": {
                         "list": [
                             {
+                                "gameId": "codev",
+                                "role_name": "Mobile",
+                                "role_level": 131,
+                                "tier_text": "Mobile IV",
+                                "game_role_id": "phone",
+                                "scene": "phone-scene",
+                            },
+                            {
+                                "gameId": "agame",
+                                "tier_text": "PC II",
                                 "role_name": "测试玩家#1234",
                                 "role_level": 88,
                                 "game_role_id": "role-1",
@@ -66,7 +77,15 @@ def _fake_cn_transport(calls: list[tuple[str, dict, dict]], *, expire_first_stor
                     },
                 },
             )
+        if request.url.path == "/go/agame/asset/showcase/get":
+            assert body == {"scene": "scene-1"}
+            assert request.url.params["game_zone"] == "agame"
+            return httpx.Response(200, json={"result": 0, "data": {"skin_list": [
+                {"id": "pc-item", "name": "Demo", "img_url": "https://example.org/demo.png"},
+                {"id": "pc-item", "name": "Demo"}, {},
+            ]}})
         if request.url.path == "/go/agame/career/record/list":
+            assert body["game_role_id"] == "role-1" and body["scene"] == "scene-1"
             return httpx.Response(
                 200,
                 json={
@@ -142,6 +161,24 @@ def _patch_client(transport: httpx.MockTransport):
 
 
 async def test_unit_helpers() -> None:
+    pc = {"game_id": "agame", "role_name": "Desktop", "is_main": 1}
+    assert (
+        cn_store._pc_role({"list": [{"gameId": "agame", "role_name": "Second"}, pc]})["role_name"]
+        == "Desktop"
+    )
+    assert (
+        cn_store._pc_role(
+            {
+                "list": [
+                    {"gameName": "无畏契约：源能行动", "role_name": "Phone"},
+                    {"gameName": "无畏契约", "role_name": "Desktop"},
+                ]
+            }
+        )["role_name"]
+        == "Desktop"
+    )
+    assert cn_store._pc_role({"role_info": pc})["role_name"] == "Desktop"
+
     parsed = cn_store.parse_cookie("userId=u123; openid=o456; acctype=qc; ct=old_ct; tid=old_tid")
     assert parsed["userId"] == "u123"
     assert parsed["ct"] == "old_ct"
@@ -183,6 +220,7 @@ async def test_auth_and_daily_route() -> None:
     app.include_router(auth_router.router, prefix="/api/auth")
     app.include_router(store_router.router, prefix="/api/store")
 
+    app.include_router(profile_router.router, prefix="/api/profile")
     calls: list[tuple[str, dict, dict]] = []
     transport = _fake_cn_transport(calls, expire_first_store=True)
 
@@ -219,6 +257,59 @@ async def test_auth_and_daily_route() -> None:
             assert sess.json()["valid"] is True
             assert sess.json()["region"] == "cn"
             assert sess.json()["nickname"] == "测试玩家#1234"
+
+            # The same authenticated PC role drives every page, even after a mobile-first login.
+            assert calls[3][1]["game_id"] == "agame"
+            session = store.get_valid(token)
+            assert session is not None
+            session.nickname = "Legacy mobile nickname"
+            user = (await client.get("/api/profile", headers=headers)).json()
+            assert user["level"] == 88 and user["rank"] == "PC II"
+            assert user["game_name"] == "测试玩家" and user["tag_line"] == "1234"
+            assert user["matches"][0]["kills"] == 18 and "matches" not in user["unavailable"]
+            identity = (await client.get("/api/profile/identity", headers=headers)).json()
+            assert identity["game_name"] == user["game_name"]
+            older = (await client.get("/api/profile/matches?start=20", headers=headers)).json()
+            assert older["matches"][0]["match_id"] == "m-1" and calls[-1][1]["page_no"] == 2
+            with patch.object(cn_store, "_ensure_zh_cn_index", return_value={}):
+                inventory = (await client.get("/api/store/inventory", headers=headers)).json()
+            assert len(inventory["skins"]) == 1
+            assert inventory["skins"][0]["uuid"] == "pc-item"
+            assert inventory["skins"][0]["display_icon"] == "https://example.org/demo.png"
+
+            mobile = {"game_id": "codev", "role_name": "Mobile", "scene": "m", "role_level": 131}
+            pc = {"game_id": "agame", "role_name": "PC", "scene": "desktop", "game_role_id": "p"}
+            for roles in ([mobile], [], [{"role_name": "Unknown"}], [pc, {**pc, "scene": "other"}]):
+                with patch.object(
+                    cn_store, "_api_post", return_value={"result": 0, "data": {"list": roles}}
+                ) as post:
+                    for path in ("profile", "profile/matches", "store/inventory"):
+                        response = await client.get("/api/" + path, headers=headers)
+                        assert response.status_code == 502 and "Mobile" not in response.text
+                    assert (await client.get("/api/profile/identity", headers=headers)).json()[
+                        "game_name"
+                    ] is None
+                    assert all(
+                        call.args[1].endswith("/get_main_role_raw") for call in post.await_args_list
+                    )
+
+            with patch.object(cn_store, "_fetch_main_role", return_value=pc):
+                with patch.object(cn_store, "_api_post", return_value={"result": 1003}):
+                    user = (await client.get("/api/profile", headers=headers)).json()
+                    assert user["game_name"] == "PC" and user["tag_line"] is None
+                    assert "matches" in user["unavailable"] and not user["matches"]
+                    for path in ("profile/matches", "store/inventory"):
+                        assert (
+                            await client.get("/api/" + path, headers=headers)
+                        ).status_code == 502
+                with patch.object(
+                    cn_store,
+                    "_api_post",
+                    return_value={"result": 0, "data": {"battle_list": [], "skin_list": []}},
+                ):
+                    user = (await client.get("/api/profile", headers=headers)).json()
+                    assert not user["matches"] and "matches" not in user["unavailable"]
+                    assert (await client.get("/api/store/inventory", headers=headers)).json()["skins"] == []
 
             calls.clear()
             cn_store._store_cache.clear()

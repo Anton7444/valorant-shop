@@ -211,8 +211,10 @@ async def inventory(session: StoreSession) -> InventoryResponse:
     if session.shard == "cn":
         try:
             return await cn_store.get_showcase(session.cn_cookies or {})
-        except (cn_store.CNStoreError, httpx.HTTPError, ValueError):
-            raise HTTPException(502, "暫時無法讀取掌瓦造型展示，請確認已綁定角色或稍後重試。")
+        except cn_store.CNRoleError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        except (cn_store.CNStoreError, httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(502, "Could not load the PC skin showcase. Try again.") from exc
     try:
         owned_ids = await storefront.fetch_owned_skin_level_ids(
             session.access_token, session.entitlements_token, session.puuid, session.shard

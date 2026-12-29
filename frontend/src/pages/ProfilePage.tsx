@@ -608,11 +608,20 @@ export default function ProfilePage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
+  const [attempt, setAttempt] = useState(0);
+  function retry() {
+    setLoading(true);
+    setError(null);
+    setAttempt((n) => n + 1);
+  }
+
   useEffect(() => {
+    let current = true;
     api
       .getProfile()
-      .then(setProfile)
+      .then((res) => { if (current) setProfile(res); })
       .catch((err) => {
+        if (!current) return;
         const message = err instanceof Error ? err.message : 'Failed to load profile';
         if (message.includes('401') || message.includes('Not authenticated') || message.includes('Session expired')) {
           dispatch({ type: 'LOGOUT' });
@@ -621,8 +630,9 @@ export default function ProfilePage() {
         }
         setError(message);
       })
-      .finally(() => setLoading(false));
-  }, [dispatch, navigate]);
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [attempt, dispatch, navigate]);
 
   // Older matches fetched with "Load more" (the first 20 come with the profile).
   const [moreMatches, setMoreMatches] = useState<MatchSummary[]>([]);
@@ -684,12 +694,15 @@ export default function ProfilePage() {
         {loading ? (
           <ProfileSkeleton />
         ) : error || !profile ? (
-          <p className="py-20 text-center text-accent-red">{tr(error ?? 'Failed to load profile')}</p>
+          <div className="space-y-3 py-20 text-center">
+            <p role="alert" className="text-accent-red">{tr(error ?? 'Failed to load profile')}</p>
+            <button onClick={retry} className="px-3 py-2 text-sm text-accent-teal hover:underline">{tr('Retry')}</button>
+          </div>
         ) : (
           <>
             <section>
               <div className="rise-in mb-6" style={staggerStyle(0)}>
-                <h1 className="font-display text-3xl tracking-wider text-text-primary">
+                <h1 className="font-display wrap-anywhere text-3xl tracking-wider text-text-primary">
                   {profile.game_name ? (
                     <>
                       {profile.game_name}
@@ -701,7 +714,7 @@ export default function ProfilePage() {
                 </h1>
                 <p className="mt-1 text-xs text-text-secondary">
                   {profile.level !== null ? tr('Level {0} ·', profile.level) + ' ' : ''}
-                  {cn ? <span className="text-accent-teal">{tr('Tencent · CN')} {profile.rank && `· ${tr.rank(profile.rank)}`}</span> :
+                  {cn ? <span className="text-accent-teal">{tr('Tencent · PC')} {profile.rank && `· ${tr.rank(profile.rank)}`}</span> :
                     <span className="font-mono">{profile.puuid.slice(0, 8)}</span>}
                 </p>
               </div>
@@ -787,7 +800,12 @@ export default function ProfilePage() {
             <section>
               <SectionTitle hint={cn ? tr('Recent matches · VALORANT Companion') : tr('Click a match for the full scoreboard')}>{tr('Match history')}</SectionTitle>
               {unavailable.has('matches') ? (
-                cn ? <p className="text-sm text-text-secondary">{tr('No matches available. Link your character and allow match history access in the companion app.')}</p> :
+                cn ? (
+                  <div className="space-y-2">
+                    <p role="alert" className="text-sm text-text-secondary">{tr('Could not load PC match history. Try again.')}</p>
+                    <button onClick={retry} className="py-2 text-sm text-accent-teal hover:underline">{tr('Retry')}</button>
+                  </div>
+                ) :
                   <Unavailable what={tr('Your match history')} />
               ) : profile.matches.length === 0 ? (
                 <p className="py-6 text-sm text-text-secondary">{tr('No recent matches found.')}</p>

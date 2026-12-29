@@ -28,15 +28,25 @@ export default function InventoryPage() {
   const [weaponFilter, setWeaponFilter] = useState<Set<string>>(new Set());
   const [tierFilter, setTierFilter] = useState<Set<string>>(new Set());
 
+  const [attempt, setAttempt] = useState(0);
+  function retry() {
+    setLoading(true);
+    setError(null);
+    setAttempt((n) => n + 1);
+  }
+
   useEffect(() => {
+    let current = true;
     api
       .getInventory()
       .then((res) => {
+        if (!current) return;
         setSkins(res.skins);
         setWeapons(res.weapons ?? []);
         setTotals({ value_vp: res.value_vp, rp_used: res.rp_used, estimated_count: res.estimated_count, unpriced_count: res.unpriced_count });
       })
       .catch((err) => {
+        if (!current) return;
         const message = err instanceof Error ? err.message : 'Failed to load inventory';
         if (message.includes('401') || message.includes('Not authenticated') || message.includes('Session expired')) {
           dispatch({ type: 'LOGOUT' });
@@ -45,8 +55,9 @@ export default function InventoryPage() {
         }
         setError(message);
       })
-      .finally(() => setLoading(false));
-  }, [dispatch, navigate]);
+      .finally(() => { if (current) setLoading(false); });
+    return () => { current = false; };
+  }, [attempt, dispatch, navigate]);
 
   const sorted = useMemo(() => sortSkins(skins), [skins]);
   const tiers = useMemo(() => tiersOf(sorted), [sorted]);
@@ -63,17 +74,17 @@ export default function InventoryPage() {
       <main id="main" className="mx-auto max-w-6xl px-4 py-10">
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">
-            {cn ? tr('Companion showcase') : tr('My skins')} {!loading && !error && <span className="text-text-secondary">({skins.length})</span>}
+            {cn ? tr('PC skin showcase') : tr('My skins')} {!loading && !error && <span className="text-text-secondary">({skins.length})</span>}
           </h2>
           <SearchInput
             value={query}
             onChange={setQuery}
             placeholder={tr('Search skins...')}
-            className="rounded-sm border border-border bg-bg-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors placeholder:text-text-secondary/50 focus:border-accent-red"
+            className="max-w-full rounded-sm border border-border bg-bg-secondary px-3 py-2 text-sm text-text-primary outline-none transition-colors placeholder:text-text-secondary/50 focus:border-accent-red"
           />
         </div>
 
-        {cn && <p className="mb-5 text-sm text-text-secondary">{tr('Only skins displayed in the companion app are shown. This may not be your full inventory.')}</p>}
+        {cn && <p className="mb-5 text-sm text-text-secondary">{tr('Only PC skins featured in the companion app are available here.')}</p>}
         {!loading && !error && totals?.value_vp != null && (
           <div className="mb-6 grid grid-cols-3 gap-3 rounded-lg border border-border bg-bg-card p-3 text-center sm:text-left">
             <div>
@@ -128,8 +139,8 @@ export default function InventoryPage() {
           </>
         ) : error ? (
           <div className="space-y-3 py-20 text-center">
-            <p className="text-accent-red">{tr(error)}</p>
-            <button onClick={() => window.location.reload()} className="text-sm text-accent-teal underline">{tr('Retry')}</button>
+            <p role="alert" className="text-accent-red">{tr(error)}</p>
+            <button onClick={retry} className="text-sm text-accent-teal underline">{tr('Retry')}</button>
           </div>
         ) : filtered.length === 0 ? (
           <p className="py-20 text-center text-text-secondary">{cn && !hasFilters ? tr('This character has no showcased skins.') : tr('No skins found.')}</p>

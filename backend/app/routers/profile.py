@@ -13,7 +13,10 @@ router = APIRouter()
 @router.get("", response_model=ProfileResponse)
 async def get_profile(session: StoreSession) -> ProfileResponse:
     if session.shard == "cn":
-        return await cn_store.get_cn_profile(session.cn_cookies or {}, session.puuid, session.nickname)
+        try:
+            return await cn_store.get_cn_profile(session.cn_cookies or {}, session.puuid)
+        except cn_store.CNRoleError as exc:
+            raise HTTPException(502, str(exc)) from exc
     try:
         return await profile.get_profile(session)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
@@ -23,8 +26,8 @@ async def get_profile(session: StoreSession) -> ProfileResponse:
 @router.get("/identity", response_model=IdentityResponse)
 async def get_identity(session: StoreSession) -> IdentityResponse:
     if session.shard == "cn":
-        identity = await cn_store.get_cn_identity(session.cn_cookies or {}, session.nickname)
-        if identity.game_name and not session.nickname:
+        identity = await cn_store.get_cn_identity(session.cn_cookies or {})
+        if identity.game_name:
             session.nickname = identity.game_name
         if session.account_sub and session.link_id and identity.card_icon:
             accounts.name_link(session.account_sub, session.link_id, picture=identity.card_icon)
@@ -42,7 +45,12 @@ async def get_identity(session: StoreSession) -> IdentityResponse:
 async def get_matches(session: StoreSession, start: int = Query(0, ge=0, le=1000)) -> MatchesResponse:
     if session.shard == "cn":
         page_no = (start // 20) + 1
-        return await cn_store.get_cn_matches(session.cn_cookies or {}, page_no=page_no, page_size=20)
+        try:
+            return await cn_store.get_cn_matches(session.cn_cookies or {}, page_no=page_no, page_size=20)
+        except cn_store.CNRoleError as exc:
+            raise HTTPException(502, str(exc)) from exc
+        except (cn_store.CNStoreError, httpx.HTTPError, ValueError) as exc:
+            raise HTTPException(502, "Could not load PC match history. Try again.") from exc
     try:
         return await profile.get_matches(session, start)
     except (httpx.HTTPStatusError, httpx.RequestError) as exc:
