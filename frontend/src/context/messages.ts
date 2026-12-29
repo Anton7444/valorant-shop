@@ -77,7 +77,6 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "Role": ["定位", "定位"],
   "Clear": ["清除", "清除"],
   "{0} (locked)": ["{0}（未解鎖）", "{0}（未解锁）"],
-  "Global preview": ["國際版預覽", "国际服预览"],
   "Battle pass data is not yet available for CN accounts.": ["暫無通行證資料。", "暂无通行证数据。"],
   "{0} matches · Hit data for {1}": ["共 {0} 場 · 命中資料 {1} 場", "共 {0} 场 · 命中数据 {1} 场"],
   "Recently played": ["近期使用", "近期使用"],

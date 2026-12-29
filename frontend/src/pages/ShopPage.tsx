@@ -190,10 +190,7 @@ export default function ShopPage() {
             {/* Featured Bundle */}
             {bundles.length > 0 && (
               <section>
-                <SectionHeading>
-                  {tr('Featured bundle')}
-                  {puuid.startsWith('cn:') && <span className="ml-2 text-xs tracking-normal text-text-secondary">{tr('Global preview')}</span>}
-                </SectionHeading>
+                <SectionHeading>{tr('Featured bundle')}</SectionHeading>
                 <div className="space-y-4">
                   {bundles.map((bundle) => (
                     <BundleCard key={bundle.uuid} bundle={bundle} />
