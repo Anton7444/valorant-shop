@@ -211,7 +211,6 @@ class CNQrStartResponse(BaseModel):
     qr_id: str | None = None
     provider: str | None = None
     qr_image: str | None = None
-    app_link: str | None = None  # QQ only: opens the login in the QQ app on the same phone
     expires_in: int | None = None
     error: str | None = None
 

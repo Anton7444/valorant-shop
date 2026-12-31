@@ -99,8 +99,6 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "PC": ["電腦版", "端游"],
   "Mobile": ["手遊", "手游"],
   "团队激战": ["團隊激戰", "团队激战"],
-  "Open QQ to sign in": ["打開 QQ 授權登入", "打开 QQ 授权登录"],
-  "Confirm in QQ, then come back to this page.": ["在 QQ 確認後，回到這個頁面。", "在 QQ 确认后，回到这个页面。"],
   "On display": ["展示櫃", "展示柜"],
   "No VALORANT Mobile role is linked in the companion app.": ["掌上無畏契約沒有綁定手遊角色。", "掌上无畏契约没有绑定手游角色。"],
   "No VALORANT PC role is linked in the companion app.": ["掌瓦未傳回電腦版角色。請在掌瓦切換至《無畏契約》電腦版並綁定角色，再回來重試。", "掌瓦未返回端游角色。请在掌瓦切换至《无畏契约》端游并绑定角色，然后重试。"],

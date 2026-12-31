@@ -166,7 +166,6 @@ export interface CNQrStartResponse {
   qr_id?: string | null;
   provider?: CNQrProvider | null;
   qr_image?: string | null;
-  app_link?: string | null;
   expires_in?: number | null;
   error?: string | null;
 }
