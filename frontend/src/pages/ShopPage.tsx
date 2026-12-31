@@ -1,7 +1,3 @@
-import GameToggle from '../components/GameToggle';
-import MobileShop from '../components/MobileShop';
-import CnBundles from '../components/CnBundles';
-import { useTencentGame, type TencentGame } from '../utils/tencentGame';
 import { isTencentId } from '../utils/platform';
 import { useText } from '../context/useText';
 import { useEffect, useState } from 'react';
@@ -18,13 +14,6 @@ const STORE_SEEN_KEY = 'valshop:lastSeenStoreKey';
 const NIGHT_SEEN_KEY = 'valshop:lastSeenNightKey';
 
 export default function ShopPage() {
-  const [game, setGame] = useTencentGame();
-  const { state } = useAuth();
-  // Only Tencent accounts play two games; everyone else always gets the PC store.
-  return isTencentId(state.puuid) && game === 'mobile' ? <MobileShop onGame={setGame} /> : <PcShop onGame={setGame} />;
-}
-
-function PcShop({ onGame }: { onGame: (game: TencentGame) => void }) {
   const tr = useText();
   const { state, dispatch } = useAuth();
   const puuid = state.puuid ?? 'default';
@@ -133,11 +122,6 @@ function PcShop({ onGame }: { onGame: (game: TencentGame) => void }) {
 
       {/* Main content */}
       <main id="main" className="mx-auto max-w-6xl px-4 py-6 sm:py-10">
-        {isTencentId(puuid) && (
-          <div className="mb-5">
-            <GameToggle game="pc" onChange={onGame} />
-          </div>
-        )}
         {loading ? (
           <LoadingSkeleton />
         ) : error ? (
@@ -204,16 +188,8 @@ function PcShop({ onGame }: { onGame: (game: TencentGame) => void }) {
               </section>
             )}
 
-            {/* Tencent has its own bundle shop; the featured bundle below is the international one */}
-            {isTencentId(puuid) && (
-              <section>
-                <SectionHeading>{tr('Bundle store')}</SectionHeading>
-                <CnBundles game="pc" />
-              </section>
-            )}
-
             {/* Featured Bundle */}
-            {!isTencentId(puuid) && bundles.length > 0 && (
+            {bundles.length > 0 && (
               <section>
                 <SectionHeading>{tr('Featured bundle')}</SectionHeading>
                 <div className="space-y-4">
