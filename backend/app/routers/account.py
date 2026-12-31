@@ -1,6 +1,7 @@
 import logging
 import random
 import re
+import time
 from urllib.parse import urlsplit, urlunsplit
 
 import httpx
@@ -227,6 +228,7 @@ async def link_session(body: LinkSession, request: Request) -> dict:
         "access_token": session.access_token, "entitlements": session.entitlements_token,
         "cn_cookies": session.cn_cookies, "nickname": session.nickname,
         "expires_at": session.expires_at.timestamp(),
+        "renewed_at": time.time(),  # a sign-in this fresh needs no renewal yet
     }
     return _save_link(request, sub, login, body.label.strip() or session.nickname or "")
 

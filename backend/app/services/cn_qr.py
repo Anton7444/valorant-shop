@@ -22,7 +22,6 @@ Supports both official Tencent login providers:
 import asyncio
 import base64
 import hashlib
-import io
 import json
 import logging
 import random
@@ -320,27 +319,6 @@ async def _sweep_expired() -> None:
         await _drop_session(oldest)
 
 
-def qq_app_link(png: bytes) -> str | None:
-    """A link that opens this login QR inside the QQ app, for players whose only screen is the phone.
-
-    The QR holds a txz.qq.com address. It goes to QQ's one-tap login scheme: opening the address as an
-    ordinary page in QQ only lands on the QQ download site, because it must arrive as a sign-in request.
-    None if the picture can't be read, so the QR alone still works.
-    """
-    try:
-        import zxingcpp
-        from PIL import Image
-
-        found = zxingcpp.read_barcodes(Image.open(io.BytesIO(png)))
-    except Exception:  # an optional extra must never break the QR login
-        logger.warning("Could not read the QQ QR code", exc_info=True)
-        return None
-    url = found[0].text if found else ""
-    if urllib.parse.urlsplit(url).hostname != "txz.qq.com":
-        return None
-    return f"wtloginmqq://ptlogin/qlogin?qrcode={urllib.parse.quote(url, safe='')}"
-
-
 async def _start_qq_qr() -> dict:
     client = httpx.AsyncClient(timeout=20.0)
     base_headers = {
@@ -398,7 +376,6 @@ async def _start_qq_qr() -> dict:
             "provider": "qq",
             "qr_image": f"data:image/png;base64,{qr_b64}",
             "expires_in": QR_TTL_SECONDS,
-            "app_link": qq_app_link(qr_resp.content),
         }
     except CNQrError:
         await client.aclose()
