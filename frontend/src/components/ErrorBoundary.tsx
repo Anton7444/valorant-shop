@@ -2,6 +2,33 @@ import { LanguageContext } from '../context/languageContextDef';
 import { translations } from '../context/translate';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
+/** A page that was open while the site was updated asks for files that no longer exist. */
+const STALE_BUILD = /dynamically imported module|Importing a module script failed|ChunkLoadError|Unable to preload|MIME type/i;
+const RELOADED_AT = 'reloaded-for-update';
+
+/** Reload to pick up the new version, but never in a loop. */
+function reloadForUpdate(): boolean {
+  try {
+    if (Date.now() - Number(sessionStorage.getItem(RELOADED_AT) ?? 0) < 30_000) return false;
+    sessionStorage.setItem(RELOADED_AT, String(Date.now()));
+  } catch {
+    return false;
+  }
+  window.location.reload();
+  return true;
+}
+
+/** What to send when reporting a problem. The path only: a login address can carry tokens. */
+function report(error: Error): string {
+  return [
+    `${error.name}: ${error.message}`,
+    `page: ${window.location.pathname}`,
+    `version: ${__APP_COMMIT__ || 'unknown'}`,
+    `browser: ${navigator.userAgent}`,
+    (error.stack ?? '').split('\n').slice(0, 8).join('\n'),
+  ].join('\n');
+}
+
 interface Props {
   children: ReactNode;
 }
@@ -23,6 +50,7 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('ErrorBoundary caught:', error, info.componentStack);
+    if (STALE_BUILD.test(error.message)) reloadForUpdate();
   }
 
   static contextType = LanguageContext;
@@ -40,9 +68,24 @@ export default class ErrorBoundary extends Component<Props, State> {
             >
               {tr('SOMETHING WENT WRONG')}
             </h1>
-            <p className="mb-6 text-sm text-text-secondary">
+            <p className="mb-4 text-sm text-text-secondary">
               {tr('An unexpected error occurred.')}
             </p>
+            {this.state.error && (
+              <div className="mb-6 text-left">
+                <pre className="max-h-60 overflow-auto whitespace-pre-wrap break-all rounded border border-border bg-bg-card p-3 text-[11px] text-text-secondary">
+                  {report(this.state.error)}
+                </pre>
+                <div className="mt-2 flex justify-center gap-4 text-xs text-accent-teal">
+                  <button type="button" className="underline" onClick={() => void navigator.clipboard?.writeText(report(this.state.error!))}>
+                    {tr('Copy error details')}
+                  </button>
+                  <button type="button" className="underline" onClick={() => window.location.reload()}>
+                    {tr('Reload page')}
+                  </button>
+                </div>
+              </div>
+            )}
             <button
               onClick={() => {
                 this.setState({ hasError: false, error: null });
