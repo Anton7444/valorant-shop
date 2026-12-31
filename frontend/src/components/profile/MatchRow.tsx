@@ -37,8 +37,8 @@ const COLUMNS: { key: string; label: string; render: (p: ScoreRow) => React.Reac
       </span>
     ),
   },
-  { key: 'adr', label: 'ADR', render: (p) => p.adr?.toFixed(1) },
-  { key: 'hs', label: 'HS%', render: (p) => p.hs_pct == null ? null : `${p.hs_pct}%` },
+  { key: 'adr', label: 'ADR', render: (p) => p.adr == null ? null : Math.round(p.adr) },
+  { key: 'hs', label: 'HS%', render: (p) => p.hs_pct == null ? null : `${Math.round(p.hs_pct)}%` },
   { key: 'fk', label: 'FK', render: (p) => p.first_kills },
   { key: 'fd', label: 'FD', render: (p) => p.first_deaths },
 ];
@@ -50,7 +50,7 @@ function teamLabel(teamId: string, tr: Translate): string {
 }
 
 function Scoreboard({ match }: { match: { players: ScoreRow[]; teams: TeamSummary[] } }) {
-  const columns = match.players.some((p) => p.plants != null || p.defuses != null) ? [
+  const allColumns = match.players.some((p) => p.plants != null || p.defuses != null) ? [
     ...COLUMNS,
     { key: 'plants', label: 'Plants', render: (p: ScoreRow) => p.plants },
     { key: 'defuses', label: 'Defuses', render: (p: ScoreRow) => p.defuses },
@@ -73,6 +73,8 @@ function Scoreboard({ match }: { match: { players: ScoreRow[]; teams: TeamSummar
             b.total - a.total,
         )
     : [{ team: null, players: match.players, total: 0 }];
+  // A statistic nobody has (Tencent sends no DDΔ or first deaths) would only be a column of dashes.
+  const columns = allColumns.filter((c) => match.players.some((p) => c.render(p) != null));
 
   // Free-for-all modes (e.g. Ability Draft Arena) make every player their own "team" with a
   // player-id as its name; show one ranked list instead of a header per player.
@@ -110,7 +112,7 @@ function Scoreboard({ match }: { match: { players: ScoreRow[]; teams: TeamSummar
                 </th>
                 <th className="px-2 py-2 text-left font-semibold">{tr('Rank')}</th>
                 {columns.map((c) => (
-                  <th key={c.key} title={tr(c.label)} aria-label={tr(c.label)} className="px-2 py-2 text-right font-semibold">
+                  <th key={c.key} title={tr(c.label)} aria-label={tr(c.label)} className="whitespace-nowrap px-1.5 py-2 text-right font-semibold">
                     {c.label.length > 3 ? tr(c.label) : c.label}
                   </th>
                 ))}
@@ -170,7 +172,7 @@ function Scoreboard({ match }: { match: { players: ScoreRow[]; teams: TeamSummar
                       )}
                     </td>
                     {columns.map((c) => (
-                      <td key={c.key} className="px-2 py-1.5 text-right font-semibold tabular-nums text-text-primary">
+                      <td key={c.key} className="whitespace-nowrap px-1.5 py-1.5 text-right font-semibold tabular-nums text-text-primary">
                         {c.render(player) ?? '–'}
                       </td>
                     ))}

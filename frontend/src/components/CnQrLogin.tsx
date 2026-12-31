@@ -15,6 +15,9 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
   const [provider, setProvider] = useState<CNQrProvider>('qq');
   const [remaining, setRemaining] = useState(0);
   const [qrImage, setQrImage] = useState<string | null>(null);
+  const [appLink, setAppLink] = useState<string | null>(null);
+  // Only a phone or tablet has the QQ app to jump to.
+  const [touch] = useState(() => window.matchMedia('(pointer: coarse)').matches);
   const [qrStatus, setQrStatus] = useState<QrStatus>('loading');
   const [message, setMessage] = useState('Generating QR code…');
 
@@ -32,6 +35,7 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
   const startQr = useCallback(async (target: CNQrProvider) => {
     const runId = ++runIdRef.current;
     setQrImage(null);
+    setAppLink(null);
     setQrStatus('loading');
     setMessage(target === 'wechat' ? 'Generating WeChat QR code…' : 'Generating QQ QR code…');
 
@@ -45,6 +49,7 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
       }
 
       setQrImage(start.qr_image);
+      setAppLink(start.app_link ?? null);
       setQrStatus('waiting');
       setMessage(target === 'wechat' ? 'Scan with WeChat on your phone' : 'Scan with QQ on your phone');
 
@@ -214,6 +219,15 @@ export default function CnQrLogin({ onSuccess, onBack }: CnQrLoginProps) {
           {tr.qr(message)}
           {qrStatus === 'waiting' && remaining > 0 && <span className="ml-2 tabular-nums">{tr('{0}s', remaining)}</span>}
         </p>
+
+        {touch && appLink && (qrStatus === 'waiting' || qrStatus === 'scanned') && (
+          <>
+            <a href={appLink} className="rounded bg-[#12b7f5] px-4 py-2.5 text-xs font-semibold text-white">
+              {tr('Open QQ to sign in')}
+            </a>
+            <p className="text-center text-[11px] text-text-secondary">{tr('Confirm in QQ, then come back to this page.')}</p>
+          </>
+        )}
 
         {qrStatus !== 'loading' && (
           <button
