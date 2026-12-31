@@ -105,16 +105,35 @@ export interface CatalogResponse {
   weapons: string[];
 }
 
-/** What a Tencent mobile player has on display besides skins. */
-export interface Showcase {
-  card_image: string | null;
-  title: string | null;
-  collection: string | null;
-  items: { type: string; name: string; icon: string }[];
+/** Tencent mobile: a currency balance, named as Tencent names it. */
+export interface Fund {
+  title: string;
+  value: number;
+}
+
+export interface CollectionItem {
+  name: string;
+  icon: string;
+}
+
+/** Tencent mobile: the cards, sprays, charms, totems or titles a player owns. */
+export interface Collection {
+  key: 'card' | 'spray' | 'charm' | 'totem' | 'title';
+  items: CollectionItem[];
+}
+
+export interface CnBundle {
+  id: string;
+  name: string;
+  image: string;
+  price: number | null;
+  tag: string;
+  owned: boolean;
+  items: CollectionItem[];
 }
 
 export interface InventoryResponse {
-  showcase?: Showcase | null;
+  collections?: Collection[];
   skins: OwnedSkin[];
   weapons?: string[];
   value_vp?: number | null;
@@ -245,6 +264,7 @@ export interface MatchesResponse {
 }
 
 export interface ProfileResponse {
+  funds?: Fund[];
   rank?: string | null;
   puuid: string;
   game_name: string | null;

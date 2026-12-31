@@ -210,7 +210,16 @@ function Profile({ game, onGame }: { game: TencentGame; onGame: (game: TencentGa
   const [roleFilter, setRoleFilter] = useState<Set<string>>(new Set());
   const { language } = useLanguage();
   const agents = useMemo(() => {
-    if (!cn || profile?.agents.length) return profile?.agents ?? [];
+    if (!cn) return profile?.agents ?? [];
+    if (profile?.agents.length) {
+      // Tencent names agents in Chinese; use the same pictures and names as everywhere else.
+      return profile.agents.map((a) => {
+        const hero = matchAgent(a.name);
+        return hero
+          ? { ...a, uuid: hero.uuid, role: hero.role, name: hero.names[language], icon: `https://media.valorant-api.com/agents/${hero.uuid}/displayicon.png` }
+          : a;
+      });
+    }
     // Tencent doesn't say which agents the account owns, so show the whole roster, with the
     // ones in the loaded matches (newest first) at the front and nothing marked as locked.
     const played = allMatches.map((m) => matchAgent(m.agent_name, m.agent_uuid)).filter((hero) => hero !== undefined);
@@ -263,7 +272,13 @@ function Profile({ game, onGame }: { game: TencentGame; onGame: (game: TencentGa
                 </p>
               </div>
               {/* Tencent has no balance data at all, so say nothing rather than report a failure every time */}
-              {cn ? null : unavailable.has('wallet') || !profile.wallet ? (
+              {profile.funds?.length ? (
+                <div className="grid grid-cols-2 gap-4">
+                  {profile.funds.map((fund, index) => (
+                    <CurrencyTile key={fund.title} label={tr(fund.title)} value={fund.value} index={index + 1} />
+                  ))}
+                </div>
+              ) : cn ? null : unavailable.has('wallet') || !profile.wallet ? (
                 <Unavailable what={tr('Your balances')} />
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">

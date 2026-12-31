@@ -17,6 +17,7 @@ from app.models.store import (
     BundleResponse,
     DailyStoreResponse,
     InventoryResponse,
+    CnBundleStoreResponse,
     NightMarketResponse,
     Wallet,
 )
@@ -104,6 +105,9 @@ class RiotPlatform(Platform):
 
     async def featured_bundle(self, session: SessionData) -> BundleResponse:
         return await storefront.get_featured_bundle(await _riot(store_cache.shop(session)))
+
+    async def bundle_store(self, session: SessionData, game: str) -> CnBundleStoreResponse:
+        raise HTTPException(404, "Only Tencent accounts have this bundle store.")
 
     async def wallet(self, session: SessionData) -> Wallet:
         return await _riot(store_cache.wallet(session))

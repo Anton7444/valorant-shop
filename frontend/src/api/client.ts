@@ -11,6 +11,7 @@ import type {
   CNPlayer,
   DailyStoreResponse,
   InventoryResponse,
+  CnBundle,
   MatchesResponse,
   NightMarketResponse,
   ProfileResponse,
@@ -302,6 +303,10 @@ export function getBundles(): Promise<BundleResponse> {
 
 export function getWallet(): Promise<Wallet> {
   return request('/api/store/wallet');
+}
+
+export function getCnBundles(game: 'pc' | 'mobile'): Promise<{ bundles: CnBundle[] }> {
+  return request(`/api/store/cn-bundles?game=${game}`);
 }
 
 export function getInventory(game = 'pc'): Promise<InventoryResponse> {

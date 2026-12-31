@@ -4,9 +4,9 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import * as api from '../api/client';
-import type { InventoryResponse, OwnedSkin, Showcase } from '../types';
+import type { Collection, InventoryResponse, OwnedSkin } from '../types';
 import GameToggle from '../components/GameToggle';
-import MobileShowcase from '../components/MobileShowcase';
+import MobileCollections from '../components/MobileCollections';
 import { useTencentGame, type TencentGame } from '../utils/tencentGame';
 import { useLanguage } from '../context/useLanguage';
 import AppHeader from '../components/AppHeader';
@@ -37,7 +37,7 @@ function Inventory({ game, onGame }: { game: TencentGame; onGame: (game: Tencent
   const [weapons, setWeapons] = useState<string[]>([]);
   const [totals, setTotals] = useState<Pick<InventoryResponse, 'value_vp' | 'rp_used' | 'estimated_count' | 'unpriced_count'> | null>(null);
   const [query, setQuery] = useState('');
-  const [showcase, setShowcase] = useState<Showcase | null>(null);
+  const [collections, setCollections] = useState<Collection[]>([]);
   const [weaponFilter, setWeaponFilter] = useState<Set<string>>(new Set());
   const [tierFilter, setTierFilter] = useState<Set<string>>(new Set());
 
@@ -55,7 +55,7 @@ function Inventory({ game, onGame }: { game: TencentGame; onGame: (game: Tencent
       .then((res) => {
         if (!current) return;
         setSkins(res.skins);
-        setShowcase(res.showcase ?? null);
+        setCollections(res.collections ?? []);
         setWeapons(res.weapons ?? []);
         setTotals({ value_vp: res.value_vp, rp_used: res.rp_used, estimated_count: res.estimated_count, unpriced_count: res.unpriced_count });
       })
@@ -91,7 +91,6 @@ function Inventory({ game, onGame }: { game: TencentGame; onGame: (game: Tencent
             <GameToggle game={game} onChange={onGame} />
           </div>
         )}
-        {showcase && <MobileShowcase showcase={showcase} />}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">
             {cn ? tr('Skins') : tr('My skins')} {!loading && !error && <span className="text-text-secondary">({skins.length})</span>}
@@ -162,7 +161,7 @@ function Inventory({ game, onGame }: { game: TencentGame; onGame: (game: Tencent
             <button onClick={retry} className="text-sm text-accent-teal underline">{tr('Retry')}</button>
           </div>
         ) : filtered.length === 0 ? (
-          <p className="py-20 text-center text-text-secondary">{cn && !hasFilters ? tr('This character has no showcased skins.') : tr('No skins found.')}</p>
+          <p className="py-20 text-center text-text-secondary">{tr('No skins found.')}</p>
         ) : (
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 md:grid-cols-3">
             {filtered.map((skin, index) => (
@@ -170,6 +169,7 @@ function Inventory({ game, onGame }: { game: TencentGame; onGame: (game: Tencent
             ))}
           </div>
         )}
+        {!loading && !error && <MobileCollections collections={collections} />}
       </main>
     </div>
   );

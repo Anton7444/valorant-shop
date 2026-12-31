@@ -16,6 +16,7 @@ from app.models.store import (
     BundleResponse,
     DailyStoreResponse,
     InventoryResponse,
+    CnBundleStoreResponse,
     NightMarketResponse,
     Wallet,
 )
@@ -40,6 +41,9 @@ class Platform(ABC):
 
     @abstractmethod
     async def featured_bundle(self, session: SessionData) -> BundleResponse: ...
+
+    @abstractmethod
+    async def bundle_store(self, session: SessionData, game: str) -> CnBundleStoreResponse: ...
 
     @abstractmethod
     async def wallet(self, session: SessionData) -> Wallet: ...

@@ -54,19 +54,33 @@ class CatalogResponse(BaseModel):
     weapons: list[str]
 
 
-class ShowcaseItem(BaseModel):
-    type: str
+class Fund(BaseModel):
+    title: str  # as Tencent names the currency
+    value: int
+
+
+class CollectionItem(BaseModel):
     name: str
     icon: str
 
 
-class Showcase(BaseModel):
-    """What a Tencent mobile player has on display besides skins."""
+class Collection(BaseModel):
+    key: str  # card | spray | charm | totem | title
+    items: list[CollectionItem]
 
-    card_image: str | None = None
-    title: str | None = None
-    collection: str | None = None  # e.g. "8 skins collected", as Tencent words it
-    items: list[ShowcaseItem] = []
+
+class CnBundle(BaseModel):
+    id: str
+    name: str
+    image: str
+    price: int | None = None
+    tag: str = ""
+    owned: bool = False
+    items: list[CollectionItem] = []
+
+
+class CnBundleStoreResponse(BaseModel):
+    bundles: list[CnBundle]
 
 
 class InventoryResponse(BaseModel):
@@ -77,7 +91,7 @@ class InventoryResponse(BaseModel):
     rp_used: int | None = None
     estimated_count: int = 0  # skins priced from their edition (no store price any more)
     unpriced_count: int = 0  # skins with no price at all (e.g. knives no longer sold)
-    showcase: Showcase | None = None  # Tencent mobile only
+    collections: list[Collection] = []  # Tencent mobile only: everything owned besides skins
 
 
 class BundleItem(BaseModel):
