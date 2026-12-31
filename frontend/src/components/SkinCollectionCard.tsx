@@ -70,12 +70,15 @@ export default function SkinCollectionCard({
         >
           {name}
         </h3>
-        <span
-          className="mt-1 inline-block rounded-sm px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white"
-          style={{ backgroundColor: color }}
-        >
-          {tr.tier(skin.content_tier_name)}
-        </span>
+        {/* Mobile-only skins have no edition, so no badge rather than "Unknown" */}
+        {skin.content_tier_name && skin.content_tier_name !== 'Unknown' && (
+          <span
+            className="mt-1 inline-block rounded-sm px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white"
+            style={{ backgroundColor: color }}
+          >
+            {tr.tier(skin.content_tier_name)}
+          </span>
+        )}
         {isLimitedEdition(skin.name) && <LimitedBadge className="ml-1.5" />}
         {subtitle && <span className="ml-2 text-[11px] text-text-secondary">{subtitle}</span>}
       </div>

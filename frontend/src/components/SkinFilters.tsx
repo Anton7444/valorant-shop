@@ -66,7 +66,7 @@ export default function SkinFilters({
           </FilterChip>
         ))}
       </div>
-      <span className="whitespace-nowrap py-1.5 text-[11px] uppercase tracking-widest text-text-secondary">{tr('Tier')}</span>
+      <span className={`whitespace-nowrap py-1.5 text-[11px] uppercase tracking-widest text-text-secondary ${tiers.length ? '' : 'hidden'}`}>{tr('Tier')}</span>
       <div ref={tierRow} className="flex flex-wrap items-center gap-2">
         {tiers.map((tier) => (
           <FilterChip key={tier.id} active={tierFilter.has(tier.id)} color={tier.color} onClick={() => onToggleTier(tier.id)}>

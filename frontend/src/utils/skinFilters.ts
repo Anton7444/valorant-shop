@@ -28,7 +28,7 @@ function searchableName(skin: OwnedSkin, names: Record<string, string>): string 
 export function tiersOf(skins: OwnedSkin[]): SkinTier[] {
   const map = new Map<string, SkinTier>();
   for (const s of skins) {
-    if (!map.has(s.content_tier_uuid)) {
+    if (s.content_tier_name !== 'Unknown' && !map.has(s.content_tier_uuid)) {
       map.set(s.content_tier_uuid, {
         id: s.content_tier_uuid,
         name: s.content_tier_name,
