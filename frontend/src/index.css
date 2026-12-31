@@ -447,3 +447,19 @@ html:has(.account-panel[open]) {
   .account-panel::backdrop { background: rgb(3 8 15 / 30%); }
   .account-panel[open] { animation-name: slide-in; }
 }
+
+/* Chinese characters look smaller than Latin ones at the same size, so the small text steps up a little.
+   Only font sizes change, not spacing, so layouts stay where they are. */
+html:lang(zh) {
+  --text-xs: 0.8125rem;
+  --text-sm: 0.9375rem;
+  --text-base: 1.0625rem;
+}
+
+html:lang(zh) .text-\[10px\] {
+  font-size: 11px;
+}
+
+html:lang(zh) .text-\[11px\] {
+  font-size: 12px;
+}

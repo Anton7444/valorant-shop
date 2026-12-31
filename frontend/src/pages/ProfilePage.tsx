@@ -45,6 +45,9 @@ function CurrencyTile({
   );
 }
 
+// Each Tencent scoreboard costs a few upstream calls, so only the newest matches load by themselves.
+const AUTO_SCOREBOARDS = 10;
+
 const ROLE_ORDER = ['Duelist', 'Initiator', 'Controller', 'Sentinel'];
 
 const ROLE_NAMES: Record<string, Record<string, string>> = {
@@ -117,6 +120,28 @@ export default function ProfilePage() {
     setDetails((prev) => new Map(prev).set(id, rows));
   }, []);
   const allMatches = useMemo(() => [...(profile?.matches ?? []), ...moreMatches], [profile, moreMatches]);
+
+  // Tencent's match list has no hit counts, only each match's scoreboard does. Load the latest
+  // scoreboards one at a time so "Performance" fills in without opening every match.
+  const statIds = allMatches.filter((m) => m.cn_page).slice(0, AUTO_SCOREBOARDS).map((m) => `${m.cn_page}|${m.match_id}`).join(',');
+  useEffect(() => {
+    if (!statIds) return;
+    let active = true;
+    void (async () => {
+      for (const item of statIds.split(',')) {
+        const split = item.indexOf('|');
+        const id = item.slice(split + 1);
+        try {
+          const rows = await api.getScoreboard(id, Number(item.slice(0, split)));
+          if (!active) return;
+          if (rows.length) onLoaded(id, rows);
+        } catch {
+          return; // Tencent is refusing; opening a match still offers a retry.
+        }
+      }
+    })();
+    return () => { active = false; };
+  }, [statIds, onLoaded]);
 
   function loadMore() {
     setLoadingMore(true);
@@ -226,7 +251,8 @@ export default function ProfilePage() {
                     <span className="font-mono">{profile.puuid.slice(0, 8)}</span>}
                 </p>
               </div>
-              {unavailable.has('wallet') || !profile.wallet ? (
+              {/* Tencent has no balance data at all, so say nothing rather than report a failure every time */}
+              {cn ? null : unavailable.has('wallet') || !profile.wallet ? (
                 <Unavailable what={tr('Your balances')} />
               ) : (
                 <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
