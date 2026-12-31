@@ -135,22 +135,23 @@ function Profile({ game, onGame }: { game: TencentGame; onGame: (game: TencentGa
   const allMatches = useMemo(() => [...(profile?.matches ?? []), ...moreMatches], [profile, moreMatches]);
 
   // Tencent's match list has no hit counts, only each match's scoreboard does. Load the latest
-  // scoreboards one at a time so "Performance" fills in without opening every match.
+  // scoreboards a few at a time so "Performance" fills in without opening every match.
   const statIds = allMatches.filter((m) => m.cn_page).slice(0, AUTO_SCOREBOARDS).map((m) => `${m.cn_page}|${m.match_id}`).join(',');
   useEffect(() => {
     if (!statIds) return;
     let active = true;
     void (async () => {
-      for (const item of statIds.split(',')) {
-        const split = item.indexOf('|');
-        const id = item.slice(split + 1);
-        try {
+      const items = statIds.split(',');
+      // A few at a time: quick, without sending Tencent a burst.
+      for (let start = 0; start < items.length; start += 3) {
+        const results = await Promise.allSettled(items.slice(start, start + 3).map(async (item) => {
+          const split = item.indexOf('|');
+          const id = item.slice(split + 1);
           const rows = await api.getScoreboard(id, Number(item.slice(0, split)), game);
-          if (!active) return;
-          if (rows.length) onLoaded(id, rows);
-        } catch {
-          return; // Tencent is refusing; opening a match still offers a retry.
-        }
+          if (active && rows.length) onLoaded(id, rows);
+        }));
+        // Tencent is refusing; opening a match still offers a retry.
+        if (!active || results.some((r) => r.status === 'rejected')) return;
       }
     })();
     return () => { active = false; };

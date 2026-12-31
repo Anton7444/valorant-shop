@@ -316,6 +316,7 @@ async def test_auth_and_daily_route() -> None:
             mobile = {"game_id": "codev", "role_name": "Mobile", "scene": "m", "role_level": 131}
             pc = {"game_id": "agame", "role_name": "PC", "scene": "desktop", "game_role_id": "p"}
             for roles in ([mobile], [], [{"role_name": "Unknown"}], [pc, {**pc, "scene": "other"}]):
+                cn_store.clear_caches()
                 with patch.object(
                     cn_store, "_api_post", return_value={"result": 0, "data": {"list": roles}}
                 ) as post:
@@ -329,6 +330,7 @@ async def test_auth_and_daily_route() -> None:
                         call.args[1].endswith("/get_main_role_raw") for call in post.await_args_list
                     )
 
+            cn_store.clear_caches()
             with patch.object(cn_store, "_fetch_main_role", return_value=pc):
                 with patch.object(cn_store, "_api_post", return_value={"result": 1003}):
                     user = (await client.get("/api/profile", headers=headers)).json()
@@ -338,6 +340,7 @@ async def test_auth_and_daily_route() -> None:
                         assert (
                             await client.get("/api/" + path, headers=headers)
                         ).status_code == 502
+                cn_store.clear_caches()
                 with patch.object(
                     cn_store,
                     "_api_post",

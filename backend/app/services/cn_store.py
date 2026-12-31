@@ -15,6 +15,7 @@ Valorant app (`app.mval.qq.com`):
 """
 
 import asyncio
+import hashlib
 import json
 import logging
 import re
@@ -90,6 +91,63 @@ _zh_cn_lock = asyncio.Lock()
 _zh_cn_name_to_uuid: dict[str, str] | None = None
 
 
+class _SharedTransport(httpx.AsyncHTTPTransport):
+    """One connection pool for every request. Opening a connection to Tencent from abroad takes about a
+    second and reusing one a third of that, so the per-request clients must not close it. Cookies and
+    headers belong to each client, never to a connection, so players don't see each other's."""
+
+    async def __aenter__(self):
+        return self
+
+    async def __aexit__(self, *exc_info) -> None:
+        pass
+
+    async def aclose(self) -> None:
+        pass
+
+
+_POOL = _SharedTransport(limits=httpx.Limits(max_keepalive_connections=20, keepalive_expiry=120), retries=1)
+
+
+class _TtlCache:
+    """A few recent upstream answers, each kept for `ttl` seconds."""
+
+    def __init__(self, ttl: float, size: int = 256) -> None:
+        self.ttl, self.size = ttl, size
+        self._items: dict[tuple, tuple[float, object]] = {}
+
+    def get(self, key: tuple) -> object | None:
+        found = self._items.get(key)
+        return found[1] if found and time.monotonic() < found[0] else None
+
+    def put(self, key: tuple, value: object) -> None:
+        self._items.pop(key, None)
+        if len(self._items) >= self.size:
+            self._items.pop(next(iter(self._items)))
+        self._items[key] = (time.monotonic() + self.ttl, value)
+
+    def clear(self) -> None:
+        self._items.clear()
+
+
+_role_cache = _TtlCache(300)  # which characters the player has; asked for before almost everything
+_history_cache = _TtlCache(60)  # a page of recent matches, also needed to open a scoreboard
+_board_cache = _TtlCache(3600, 512)  # a finished match never changes
+_bundle_cache = _TtlCache(600)
+
+
+def clear_caches() -> None:
+    for cache in (_role_cache, _history_cache, _board_cache, _bundle_cache):
+        cache.clear()
+
+
+def _who(client: httpx.AsyncClient) -> str:
+    """Cache key for a signed-in player: everything that authenticates the request, never a bare id
+    (a pasted cookie can name any id)."""
+    jar = sorted((c.name, c.value or "") for c in client.cookies.jar)
+    return hashlib.sha256(repr(jar).encode()).hexdigest()
+
+
 class CNAuthError(Exception):
     """Raised when CN cookies are missing required fields or rejected."""
 
@@ -150,6 +208,7 @@ def _build_client(cookies: dict[str, str]) -> httpx.AsyncClient:
             "Content-Type": "application/json; charset=utf-8",
         },
         cookies=jar,
+        transport=_POOL,
     )
 
 
@@ -355,6 +414,10 @@ def _game_role(data: dict, game: str) -> dict:
 
 
 async def _fetch_main_role(client: httpx.AsyncClient, game: str = "pc") -> dict:
+    who = _who(client)
+    cached = _role_cache.get((who,))
+    if cached is not None:
+        return {**_game_role(cached, game), "social_avatar": _social_avatar(cached.get("list"))}
     try:
         result = await _api_post(
             client,
@@ -369,7 +432,9 @@ async def _fetch_main_role(client: httpx.AsyncClient, game: str = "pc") -> dict:
     data = result.get("data")
     if result.get("result") not in (0, "0") or not isinstance(data, dict):
         raise CNRoleError(CNRoleError.UNAVAILABLE)
-    return {**_game_role(data, game), "social_avatar": _social_avatar(data.get("list"))}
+    role = {**_game_role(data, game), "social_avatar": _social_avatar(data.get("list"))}
+    _role_cache.put((who,), data)
+    return role
 
 
 def _social_avatar(roles: object) -> str | None:
@@ -839,6 +904,9 @@ async def _cn_history_page(
     scene = active_role.get("scene")
     if not grid or scene in (None, ""):
         raise CNStoreError("Missing history parameters")
+    key = (_who(client), zone, str(grid), page_no, page_size)
+    if (cached := _history_cache.get(key)) is not None:
+        return cached
     result = await _api_post(
         client,
         f"/go/{zone}/career/record/list",
@@ -862,7 +930,9 @@ async def _cn_history_page(
     records = data.get("battle_list", data.get("list"))
     if not isinstance(records, list) or not all(isinstance(r, dict) and r for r in records):
         raise CNStoreError("Unknown PC history format")
-    return records, bool(records and data.get("next_baton"))
+    page = records, bool(records and data.get("next_baton"))
+    _history_cache.put(key, page)
+    return page
 
 
 async def get_cn_matches(
@@ -919,6 +989,9 @@ async def get_cn_scoreboard(cookies: dict[str, str], battle: str, page: int, gam
         raise CNRoleError(CNRoleError.UNAVAILABLE)
     async with _build_client(cookies) as client:
         role = await _fetch_main_role(client, game)
+        key = (_who(client), zone, str(role.get("game_role_id")), battle)
+        if (cached := _board_cache.get(key)) is not None:
+            return cached
         # Resolve both IDs from the active role. Never accept a client-supplied scene or role.
         records, _ = await _cn_history_page(client, role, page, 20, game)
         rec = next((r for r in records if str(r.get("battle_id") or r.get("match_id") or "") == battle), None)
@@ -937,6 +1010,7 @@ async def get_cn_scoreboard(cookies: dict[str, str], battle: str, page: int, gam
     players = [_cn_player(row, str(role["game_role_id"])) for row in rows if isinstance(row, dict) and row]
     if not players:
         raise CNStoreError("Empty PC scoreboard")
+    _board_cache.put(key, players)
     return players
 
 
@@ -953,26 +1027,24 @@ async def get_cn_profile(cookies: dict[str, str], puuid: str, game: str = "pc") 
         level = None
 
     unavailable = ["wallet", "agents"]
-    try:
-        history = await get_cn_matches(cookies, role=role, game=game)
-    except (CNStoreError, httpx.HTTPError, ValueError):
+    async with _build_client(cookies) as client:
+        scene, zone = role.get("scene"), _ZONES[game][0]
+        history, roster, overview = await asyncio.gather(
+            get_cn_matches(cookies, role=role, game=game),
+            _asset_call(client, game, f"/go/{zone}/asset/agent", scene or ""),
+            _asset_call(client, game, f"/go/{zone}/asset/all", scene or ""),
+            return_exceptions=True,
+        )
+    for answer in (history, roster, overview):
+        if isinstance(answer, BaseException) and not isinstance(answer, (CNStoreError, httpx.HTTPError, ValueError)):
+            raise answer
+    if isinstance(history, BaseException):
         unavailable.append("matches")
         history = MatchesResponse(matches=[], has_more=False)
-
-    funds: list[Fund] = []
-    agents: list[AgentInfo] = []
-    if role.get("scene"):
-        zone = _ZONES[game][0]
-        async with _build_client(cookies) as client:
-            roster, overview = await asyncio.gather(
-                _asset_call(client, game, f"/go/{zone}/asset/agent", role["scene"]),
-                _asset_call(client, game, f"/go/{zone}/asset/all", role["scene"]),
-                return_exceptions=True,
-            )
-        funds = _funds(overview)
-        agents = _agents(roster)
-        if agents:
-            unavailable.remove("agents")
+    funds = _funds(overview)
+    agents = _agents(roster)
+    if agents:
+        unavailable.remove("agents")
 
     return ProfileResponse(
         funds=funds,
@@ -1093,13 +1165,16 @@ async def get_bundle_store(cookies: dict[str, str], game: str = "pc") -> CnBundl
     """Every bundle in the game's shop, with its price."""
     zone, params = _ZONES[game]
     async with _build_client(cookies) as client:
+        key = (_who(client), game)
+        if (cached := _bundle_cache.get(key)) is not None:
+            return cached
         scene = await _scene(client, game)
         result = await _api_post(client, f"/go/mlol_store/{zone}/get_package_list", {"scene": scene}, params)
     data = result.get("data")
     rows = data.get("bundle_list") if isinstance(data, dict) else None
     if result.get("result") not in (0, "0") or not isinstance(rows, list):
         raise CNStoreError("Bundle store unavailable")
-    return CnBundleStoreResponse(
+    store = CnBundleStoreResponse(
         bundles=[
             CnBundle(
                 id=str(b.get("bundle_id") or b.get("name")),
@@ -1118,5 +1193,7 @@ async def get_bundle_store(cookies: dict[str, str], game: str = "pc") -> CnBundl
             if isinstance(b, dict) and b.get("name")
         ]
     )
+    _bundle_cache.put(key, store)
+    return store
 
 
