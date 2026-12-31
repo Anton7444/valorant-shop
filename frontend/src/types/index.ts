@@ -11,6 +11,8 @@ export interface GameLink {
   region: string;
   picture?: string | null;
   provider: 'riot' | 'tencent';
+  /** Tencent only: how this account signed in. */
+  channel?: 'qq' | 'wechat' | null;
   state: 'linked' | 'expired';
   expires_at: number | null;
 }
