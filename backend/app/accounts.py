@@ -5,6 +5,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import secrets
 import sqlite3
 import threading
@@ -25,6 +26,10 @@ _TOUCH_EVERY = 600.0  # seconds between "last used" writes
 
 class AlreadyLinked(Exception):
     pass
+
+
+# The companion app's QQ application id (the same one the QR login uses).
+QQ_APP_ID = "102061775"
 
 
 class AccountsFull(Exception):
@@ -213,16 +218,18 @@ class AccountStore:
             if not r:
                 return None
             rows = self._db.execute(
-                "SELECT id,puuid,provider,label,region,picture,seen,payload IS NOT NULL AS live,expires "
+                "SELECT id,puuid,provider,label,region,picture,seen,payload IS NOT NULL AS live,expires,"
+                "CASE WHEN provider='tencent' THEN payload END AS tencent_payload "
                 "FROM game_links WHERE sub=? ORDER BY selected DESC,id", (sub,)
             ).fetchall()
         now = time.time()
         links = []
         for row in rows:
             live = row["live"] and (row["expires"] is None or row["expires"] > now)
+            channel, avatar = self._tencent_sign_in(row["tencent_payload"])
             links.append({
                 "id": row["id"], "provider": row["provider"], "label": row["label"],
-                "region": row["region"], "picture": row["picture"] or None,
+                "region": row["region"], "picture": row["picture"] or avatar, "channel": channel,
                 "state": "linked" if live else "expired",
                 "expires_at": row["expires"],
             })
@@ -234,6 +241,22 @@ class AccountStore:
             "riot_state": links[0]["state"] if links else "none",
             "puuid": rows[0]["puuid"] if rows else None,
         }
+
+    def _tencent_sign_in(self, blob: bytes | None) -> tuple[str | None, str | None]:
+        """How a Tencent account signed in ("qq" / "wechat"), and its QQ picture when that is how."""
+        if not blob:
+            return None, None
+        try:
+            cookies = json.loads(self._f.decrypt(bytes(blob))).get("cn_cookies") or {}
+        except (InvalidToken, ValueError):
+            return None, None
+        if cookies.get("acctype") == "wx":
+            return "wechat", None  # WeChat's picture needs a request; it is saved on the link when loaded
+        openid = cookies.get("openid", "")
+        if cookies.get("acctype") != "qc" or not re.fullmatch(r"[0-9A-Za-z]{16,64}", openid):
+            return None, None
+        # QQ publishes every user's picture under the app they signed in to and their id in that app.
+        return "qq", f"https://q.qlogo.cn/qqapp/{QQ_APP_ID}/{openid}/100"
 
     # -- manual skin prices (the owner fills in or corrects a VP price) -------------------------
 

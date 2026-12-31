@@ -662,6 +662,22 @@ async def get_cn_identity(cookies: dict[str, str]) -> IdentityResponse:
                             card_icon=icon.strip() if isinstance(icon, str) else None)
 
 
+async def fetch_wechat_picture(cookies: dict[str, str]) -> str | None:
+    """The WeChat profile picture, for accounts that signed in with WeChat. None if WeChat won't say."""
+    if cookies.get("acctype") != "wx" or not cookies.get("openid") or not cookies.get("access_token"):
+        return None
+    try:
+        async with httpx.AsyncClient(timeout=10.0) as client:
+            resp = await client.get(
+                "https://api.weixin.qq.com/sns/userinfo",
+                params={"access_token": cookies["access_token"], "openid": cookies["openid"]},
+            )
+            url = str(resp.json().get("headimgurl") or "")
+    except (httpx.HTTPError, ValueError, AttributeError):
+        return None
+    return url.replace("http://", "https://", 1) if url.startswith(("http://", "https://")) else None
+
+
 def _stat(value: object) -> int | None:
     try:
         n = int(float(str(value)))

@@ -67,6 +67,8 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "Player": ["玩家", "玩家"],
   "Level {0} ·": ["等級 {0} ·", "等级 {0} ·"],
   "Tencent · CN": ["騰訊 · 中國服", "腾讯 · 国服"],
+  "Tencent · QQ": ["騰訊 · QQ", "腾讯 · QQ"],
+  "Tencent · WeChat": ["騰訊 · 微信", "腾讯 · 微信"],
   "Your balances": ["帳戶餘額", "账户余额"],
   "Valorant Points": ["特務幣（VP）", "无畏点券（VP）"],
   "Radianite": ["輻能點數", "源晶点数"],

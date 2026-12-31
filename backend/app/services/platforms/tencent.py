@@ -106,6 +106,8 @@ class TencentPlatform(Platform):
         identity = await cn_store.get_cn_identity(session.cn_cookies or {})
         if identity.game_name:
             session.nickname = identity.game_name
+        if not identity.card_icon:  # the game role rarely carries a picture
+            identity.card_icon = await cn_store.fetch_wechat_picture(session.cn_cookies or {})
         name_linked_account(session, picture=identity.card_icon or "")
         return identity
 

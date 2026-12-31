@@ -6,5 +6,6 @@ export function gameName(game: GameLink) {
 }
 
 export function gameRegion(game: GameLink) {
-  return game.provider === 'tencent' ? 'Tencent · CN' : ['Riot', game.region.toUpperCase()].filter(Boolean).join(' · ');
+  if (game.provider !== 'tencent') return ['Riot', game.region.toUpperCase()].filter(Boolean).join(' · ');
+  return game.channel === 'qq' ? 'Tencent · QQ' : game.channel === 'wechat' ? 'Tencent · WeChat' : 'Tencent · CN';
 }

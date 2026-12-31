@@ -187,7 +187,7 @@ export default function AccountSwitcher({ onLogout }: { onLogout: () => void }) 
                         <GameAvatar key={game.picture} picture={game.picture} provider={game.provider} />
                         <span className="min-w-0 flex-1">
                           <span className="block wrap-anywhere text-sm font-semibold" title={gameName(game)}>{gameName(game)}</span>
-                          <span className="block truncate text-xs text-slate-400">{game.provider === 'tencent' ? `${t.tencent} · CN` : gameRegion(game)}</span>
+                          <span className="block truncate text-xs text-slate-400">{game.provider === 'tencent' ? `${t.tencent} · ${game.channel === 'wechat' ? t.wechat : game.channel === 'qq' ? 'QQ' : 'CN'}` : gameRegion(game)}</span>
                         </span>
                         {expired ? <span className="text-xs text-rose-300">{t.expired}</span> :
                           isCurrent && <span className="flex shrink-0 items-center gap-1 text-xs font-semibold text-accent-teal"><Icon name="check" />{t.current}</span>}
