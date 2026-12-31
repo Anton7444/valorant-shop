@@ -17,8 +17,10 @@ os.environ.update(ACCOUNT_DB=":memory:", ACCOUNT_KEY=Fernet.generate_key().decod
 from app.accounts import AccountStore, accounts
 from app.config import settings
 from app.models.auth import SessionData
+from app.models.profile import IdentityResponse
 from app.routers import account, auth, profile, store
 from app.services import account_session, cn_qr, cn_store, google_auth
+from app.services import profile as profile_service
 from app.session_store import store as sessions
 
 
@@ -198,10 +200,10 @@ async def run():
         assert (await change("select", r1["id"])).is_success
         assert (await read(second))["seen"] == {"store": "one"}
         with patch.object(
-            profile.profile,
+            profile_service,
             "get_identity",
             new=AsyncMock(
-                return_value=profile.IdentityResponse(
+                return_value=IdentityResponse(
                     game_name="PlayerOne",
                     tag_line="0001",
                     card_icon="https://media.valorant-api.com/playercards/test/smallart.png",
