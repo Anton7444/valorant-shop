@@ -134,10 +134,11 @@ _role_cache = _TtlCache(300)  # which characters the player has; asked for befor
 _history_cache = _TtlCache(60)  # a page of recent matches, also needed to open a scoreboard
 _board_cache = _TtlCache(3600, 512)  # a finished match never changes
 _bundle_cache = _TtlCache(600)
+_asset_cache = _TtlCache(180)  # what the player owns; Tencent can take seconds to answer
 
 
 def clear_caches() -> None:
-    for cache in (_role_cache, _history_cache, _board_cache, _bundle_cache):
+    for cache in (_role_cache, _history_cache, _board_cache, _bundle_cache, _asset_cache):
         cache.clear()
 
 
@@ -1029,12 +1030,14 @@ async def get_cn_profile(cookies: dict[str, str], puuid: str, game: str = "pc") 
     unavailable = ["wallet", "agents"]
     async with _build_client(cookies) as client:
         scene, zone = role.get("scene"), _ZONES[game][0]
-        history, roster, overview = await asyncio.gather(
+        wanted = [
             get_cn_matches(cookies, role=role, game=game),
             _asset_call(client, game, f"/go/{zone}/asset/agent", scene or ""),
-            _asset_call(client, game, f"/go/{zone}/asset/all", scene or ""),
-            return_exceptions=True,
-        )
+        ]
+        if game == "mobile":  # only the mobile game reports balances
+            wanted.append(_asset_call(client, game, f"/go/{zone}/asset/all", scene or ""))
+        history, roster, *rest = await asyncio.gather(*wanted, return_exceptions=True)
+    overview = rest[0] if rest else None
     for answer in (history, roster, overview):
         if isinstance(answer, BaseException) and not isinstance(answer, (CNStoreError, httpx.HTTPError, ValueError)):
             raise answer
@@ -1076,10 +1079,15 @@ def _picture(item: dict) -> str:
 
 
 async def _asset_call(client: httpx.AsyncClient, game: str, path: str, scene: str) -> object:
+    key = (_who(client), path, scene)
+    if (cached := _asset_cache.get(key)) is not None:
+        return cached
     result = await _api_post(client, path, {"scene": scene}, _ZONES[game][1])
     if result.get("result") not in (0, "0"):
         raise CNStoreError("Player data unavailable")
-    return result.get("data")
+    data = result.get("data")
+    _asset_cache.put(key, data)
+    return data
 
 
 async def _scene(client: httpx.AsyncClient, game: str) -> str:
