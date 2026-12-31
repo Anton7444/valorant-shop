@@ -17,6 +17,7 @@ from app.models.store import (
     BundleResponse,
     DailyStoreResponse,
     InventoryResponse,
+    CnBundleStoreResponse,
     NightMarketResponse,
     Wallet,
 )
@@ -91,12 +92,16 @@ class TencentPlatform(Platform):
         # Tencent has no bundle section, so show the last featured bundle seen.
         return storefront.get_public_bundle()
 
+    async def bundle_store(self, session: SessionData, game: str) -> CnBundleStoreResponse:
+        async with _errors("Could not load the bundle store. Try again."):
+            return await cn_store.get_bundle_store(session.cn_cookies or {}, game)
+
     async def wallet(self, session: SessionData) -> Wallet:
         raise HTTPException(404, "Tencent did not provide wallet balances.")
 
     async def inventory(self, session: SessionData, game: str) -> InventoryResponse:
-        async with _errors("Could not load the PC skin showcase. Try again."):
-            return await cn_store.get_showcase(session.cn_cookies or {}, game)
+        async with _errors("Could not load your skins. Try again."):
+            return await cn_store.get_inventory(session.cn_cookies or {}, game)
 
     async def profile(self, session: SessionData, game: str) -> ProfileResponse:
         async with _errors():

@@ -13,6 +13,7 @@ from app.models.store import (
     CatalogResponse,
     DailyStoreResponse,
     InventoryResponse,
+    CnBundleStoreResponse,
     NightMarketResponse,
     Wallet,
 )
@@ -77,6 +78,11 @@ async def featured_bundle(session: StoreSession) -> BundleResponse:
 async def public_featured_bundle() -> BundleResponse:
     # No login needed: serves the last featured bundle a signed-in player loaded.
     return storefront.get_public_bundle()
+
+
+@router.get("/cn-bundles", response_model=CnBundleStoreResponse)
+async def cn_bundles(session: StoreSession, game: Literal["pc", "mobile"] = "pc") -> CnBundleStoreResponse:
+    return await platforms.for_session(session).bundle_store(session, game)
 
 
 @router.get("/wallet", response_model=Wallet)

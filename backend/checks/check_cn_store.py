@@ -77,13 +77,16 @@ def _fake_cn_transport(calls: list[tuple[str, dict, dict]], *, expire_first_stor
                     },
                 },
             )
-        if request.url.path == "/go/agame/asset/showcase/get":
+        if request.url.path.startswith("/go/agame/asset/"):
             assert body == {"scene": "scene-1"}
             assert request.url.params["game_zone"] == "agame"
-            return httpx.Response(200, json={"result": 0, "data": {"skin_list": [
-                {"id": "pc-item", "name": "Demo", "img_url": "https://example.org/demo.png"},
-                {"id": "pc-item", "name": "Demo"}, {},
-            ]}})
+            if request.url.path.endswith("/skin"):
+                return httpx.Response(200, json={"result": 0, "data": {"skin_list": [
+                    {"id": "pc-item", "name": "Demo", "icon": "https://example.org/demo.png", "lock_status": "0"},
+                    {"id": "pc-item", "name": "Demo", "lock_status": "0"},
+                    {"id": "locked", "name": "Locked", "lock_status": "1"}, {},
+                ]}})
+            return httpx.Response(200, json={"result": 0, "data": []})
         if request.url.path == "/go/agame/career/record/list":
             assert body["game_role_id"] == "role-1" and body["scene"] == "scene-1"
             return httpx.Response(

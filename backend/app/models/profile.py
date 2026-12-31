@@ -1,6 +1,6 @@
 from pydantic import BaseModel
 
-from app.models.store import Wallet
+from app.models.store import Fund, Wallet
 
 
 class IdentityResponse(BaseModel):
@@ -114,6 +114,7 @@ class ProfileResponse(BaseModel):
     rank: str | None = None
     wallet: Wallet | None = None
     agents: list[AgentInfo] = []
+    funds: list[Fund] = []  # Tencent mobile only
     matches: list[MatchSummary] = []
     has_more_matches: bool = False
     # Sections Riot did not return (shown as unavailable instead of failing the page).

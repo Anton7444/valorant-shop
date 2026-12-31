@@ -177,23 +177,30 @@ async def run():
 
         role = {"scene": "test", "game_role_id": "role", "tier_text": "Gold", "role_level": 22}
         matches = {"result": 0, "data": {"battle_list": [{"kda": "14/7/1", "game_result": "win"}]}}
-        showcase = {
-            "result": 0,
-            "data": {"skin_list": [{"skin_name": "Demo", "gun_name": "Classic"}]},
-        }
+        skins = [{"name": "Demo", "gun_name": "Classic", "lock_status": "0"}, {"name": "Locked", "lock_status": "1"}]
+        broken = []
+
+        async def answer(client, path, body=None, params=None):
+            posts.append((path, body))
+            if path.endswith("/record/list"):
+                return matches
+            if path.endswith("/asset/skin"):
+                return {"result": 1} if broken else {"result": 0, "data": {"skin_list": skins}}
+            return {"result": 0, "data": []}
+
+        posts: list = []
         with (
             patch.object(cn_store, "_fetch_main_role", return_value=role),
-            patch.object(
-                cn_store, "_api_post", side_effect=[matches, matches, showcase, {"result": 1}]
-            ) as post,
+            patch.object(cn_store, "_api_post", side_effect=answer),
             patch.object(cn_store, "_ensure_zh_cn_index", return_value={}),
         ):
             user = (await client.get("/profile", headers=second)).json()
             assert user["rank"] == "Gold" and user["matches"][0]["kills"] == 14
             await client.get("/profile/matches?start=40", headers=second)
-            assert post.await_args.args[2]["page_no"] == 3
+            assert posts[-1][1]["page_no"] == 3
             items = (await client.get("/store/inventory", headers=first)).json()
-            assert items["skins"][0]["name"] == "Demo" and items["weapons"] == ["Classic"]
+            assert [s["name"] for s in items["skins"]] == ["Demo"] and items["weapons"] == ["Classic"]
+            broken.append(True)
             assert (await client.get("/store/inventory", headers=first)).status_code == 502
 
         assert (await change("unlink", cn2["id"])).is_success

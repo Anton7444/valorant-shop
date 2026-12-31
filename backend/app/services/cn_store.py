@@ -25,6 +25,7 @@ from urllib.parse import urlsplit
 import httpx
 
 from app.models.profile import (
+    AgentInfo,
     CNPlayer,
     IdentityResponse,
     MatchesResponse,
@@ -39,8 +40,11 @@ from app.models.store import (
     NightMarketOffer,
     NightMarketResponse,
     OwnedSkin,
-    Showcase,
-    ShowcaseItem,
+    Collection,
+    CollectionItem,
+    Fund,
+    CnBundle,
+    CnBundleStoreResponse,
     SkinOffer,
 )
 from app.services import asset_cache, storefront
@@ -955,7 +959,24 @@ async def get_cn_profile(cookies: dict[str, str], puuid: str, game: str = "pc") 
         unavailable.append("matches")
         history = MatchesResponse(matches=[], has_more=False)
 
+    funds: list[Fund] = []
+    agents: list[AgentInfo] = []
+    if role.get("scene"):
+        zone = _ZONES[game][0]
+        async with _build_client(cookies) as client:
+            roster, overview = await asyncio.gather(
+                _asset_call(client, game, f"/go/{zone}/asset/agent", role["scene"]),
+                _asset_call(client, game, f"/go/{zone}/asset/all", role["scene"]),
+                return_exceptions=True,
+            )
+        funds = _funds(overview)
+        agents = _agents(roster)
+        if agents:
+            unavailable.remove("agents")
+
     return ProfileResponse(
+        funds=funds,
+        agents=agents,
         puuid=puuid,
         game_name=game_name or None,
         tag_line=tag_line or None,
@@ -967,75 +988,133 @@ async def get_cn_profile(cookies: dict[str, str], puuid: str, game: str = "pc") 
     )
 
 
-def _showcase_extras(showcase: dict) -> Showcase:
-    """The rest of the mobile display case: player card, title and the sprays / charms on show."""
-    items = [
-        ShowcaseItem(
-            type=str(i.get("item_type") or ""), name=str(i.get("name") or ""), icon=str(i.get("img_url") or "")
-        )
-        for i in showcase.get("item_list") or []
-        if isinstance(i, dict) and i.get("name")
+# ---- what the player owns, and the bundle shop (both games) -------------------------------------------------
+
+_AGENT_ROLES = {"决斗": "Duelist", "先锋": "Initiator", "控场": "Controller", "哨卫": "Sentinel"}
+_COLLECTIONS = ("card", "spray", "charm", "totem", "title")
+
+
+def _owned(item: dict) -> bool:
+    return str(item.get("lock_status")) == "0"
+
+
+def _picture(item: dict) -> str:
+    url = str(item.get("cover") or item.get("icon") or "")
+    return url.replace("http://", "https://", 1)
+
+
+async def _asset_call(client: httpx.AsyncClient, game: str, path: str, scene: str) -> object:
+    result = await _api_post(client, path, {"scene": scene}, _ZONES[game][1])
+    if result.get("result") not in (0, "0"):
+        raise CNStoreError("Player data unavailable")
+    return result.get("data")
+
+
+async def _scene(client: httpx.AsyncClient, game: str) -> str:
+    role = await _fetch_main_role(client, game)
+    if role.get("scene") in (None, ""):
+        raise CNStoreError("Missing scene")
+    return role["scene"]
+
+
+def _funds(overview: object) -> list[Fund]:
+    money = overview.get("money") if isinstance(overview, dict) else None
+    rows = money.get("list") if isinstance(money, dict) else None
+    return [
+        Fund(title=str(r["title"]), value=value)
+        for r in rows or []
+        if isinstance(r, dict) and r.get("title") and (value := _stat(r.get("value"))) is not None
     ]
-    card = str(showcase.get("card_img_url") or "")
-    return Showcase(
-        card_image=card if card.endswith((".png", ".jpg")) else None,
-        title=str(showcase.get("title") or "") or None,
-        collection=str(showcase.get("skin_collection_text") or "") or None,
-        items=items,
+
+
+def _agents(data: object) -> list[AgentInfo]:
+    # The mobile game answers with the list itself, the PC game wraps it.
+    rows = data.get("agent_list") if isinstance(data, dict) else data
+    return [
+        AgentInfo(
+            uuid=str(a.get("id")), name=str(a["name"]), icon=_picture(a), owned=_owned(a),
+            role=_AGENT_ROLES.get(str(a.get("position_name") or "")[:2], ""),
+        )
+        for a in (rows if isinstance(rows, list) else [])
+        if isinstance(a, dict) and a.get("name")
+    ]
+
+
+async def get_inventory(cookies: dict[str, str], game: str = "pc") -> InventoryResponse:
+    """Only the authenticated player's own things: Tencent marks what is unlocked."""
+    if not cookies:
+        raise CNRoleError(CNRoleError.UNAVAILABLE)
+    zone = _ZONES[game][0]
+    async with _build_client(cookies) as client:
+        scene = await _scene(client, game)
+        paths = ("skin", *_COLLECTIONS)
+        answers = await asyncio.gather(
+            *(_asset_call(client, game, f"/go/{zone}/asset/{p}", scene) for p in paths), return_exceptions=True
+        )
+    for answer in answers:
+        if isinstance(answer, BaseException) and not isinstance(answer, (CNStoreError, httpx.HTTPError, ValueError)):
+            raise answer
+    catalog, *rest = answers
+    if not isinstance(catalog, dict) or "skin_list" not in catalog:
+        raise CNStoreError("Missing skins")
+    rows = catalog["skin_list"] or []  # null when the player has none
+    if not isinstance(rows, list):
+        raise CNStoreError("Unknown skin list")
+
+    # The list may hold every skin in the game; only the unlocked ones are this player's.
+    skins: dict[str, OwnedSkin] = {}
+    for idx, item in enumerate(rows):
+        if not isinstance(item, dict) or not item.get("name") or not _owned(item):
+            continue
+        offer = await _resolve_cn_skin(
+            {"goods_name": item["name"], "goods_pic": _picture(item), "goods_id": str(item.get("id") or "")}, idx
+        )
+        skins.setdefault(offer.uuid, OwnedSkin(**offer.model_dump(), weapon=str(item.get("gun_name") or "")))
+
+    collections = []
+    for key, answer in zip(_COLLECTIONS, rest, strict=True):
+        items = [
+            CollectionItem(name=str(i.get("name") or ""), icon=_picture(i))
+            for i in (answer if isinstance(answer, list) else [])
+            if isinstance(i, dict) and _owned(i)
+        ]
+        if items:
+            collections.append(Collection(key=key, items=items))
+    return InventoryResponse(
+        skins=list(skins.values()),
+        weapons=sorted({s.weapon for s in skins.values() if s.weapon}),
+        collections=collections,
     )
 
 
-async def get_showcase(cookies: dict[str, str], game: str = "pc") -> InventoryResponse:
+async def get_bundle_store(cookies: dict[str, str], game: str = "pc") -> CnBundleStoreResponse:
+    """Every bundle in the game's shop, with its price."""
     zone, params = _ZONES[game]
-    """Only the authenticated player's showcase. Never infer ownership from the public catalog."""
-    if not cookies:
-        raise CNRoleError(CNRoleError.UNAVAILABLE)
     async with _build_client(cookies) as client:
-        role = await _fetch_main_role(client, game)
-        if role.get("scene") in (None, ""):
-            raise CNStoreError("Missing showcase scene")
-        # The showcase takes the scene alone, unlike career history.
-        result = await _api_post(client, f"/go/{zone}/asset/showcase/get", {"scene": role["scene"]}, params)
+        scene = await _scene(client, game)
+        result = await _api_post(client, f"/go/mlol_store/{zone}/get_package_list", {"scene": scene}, params)
     data = result.get("data")
-    if result.get("result") not in (0, "0") or not isinstance(data, dict):
-        code = result.get("result")
-        logger.warning(
-            "CN PC showcase unavailable: result=%s", code if isinstance(code, int) else "unknown"
-        )
-        raise CNStoreError("Showcase unavailable")
-    showcase = data.get("showcase", data)
-    items = showcase.get("skin_list") if isinstance(showcase, dict) else None
-    if isinstance(showcase, dict) and "skin_list" in showcase and items is None:
-        items = []
-    if not isinstance(items, list):
-        raise CNStoreError("Missing showcase skins")
+    rows = data.get("bundle_list") if isinstance(data, dict) else None
+    if result.get("result") not in (0, "0") or not isinstance(rows, list):
+        raise CNStoreError("Bundle store unavailable")
+    return CnBundleStoreResponse(
+        bundles=[
+            CnBundle(
+                id=str(b.get("bundle_id") or b.get("name")),
+                name=str(b["name"]),
+                image=str(b.get("icon_horizontal") or b.get("icon") or "").replace("http://", "https://", 1),
+                price=_stat(b.get("price")),
+                tag=str(b.get("tag") or ""),
+                owned=_owned(b),
+                items=[
+                    CollectionItem(name=str(i.get("name") or ""), icon=_picture(i))
+                    for i in b.get("item_list") or []
+                    if isinstance(i, dict)
+                ],
+            )
+            for b in rows
+            if isinstance(b, dict) and b.get("name")
+        ]
+    )
 
-    skins: dict[str, OwnedSkin] = {}
-    for idx, item in enumerate(items):
-        if not isinstance(item, dict):
-            continue
-        name = item.get("skin_name") or item.get("goods_name") or item.get("name")
-        if not name:
-            continue
-        offer = await _resolve_cn_skin(
-            {
-                **item,
-                "goods_name": name,
-                "goods_pic": item.get("img_url")
-                or item.get("skin_url")
-                or item.get("skin_pic")
-                or item.get("goods_pic")
-                or item.get("icon"),
-                "goods_id": item.get("id") or item.get("skin_id") or item.get("goods_id"),
-            },
-            idx,
-        )
-        weapon = str(item.get("gun_name") or "")
-        if not weapon and game == "mobile":
-            weapon = str(name).split()[-1]  # mobile names are "<skin line> <weapon>"
-        skins.setdefault(offer.uuid, OwnedSkin(**offer.model_dump(), weapon=weapon))
-    if any(items) and not skins:
-        raise CNStoreError("Unknown showcase format")
-    weapons = sorted({s.weapon for s in skins.values() if s.weapon})
-    extras = _showcase_extras(showcase) if game == "mobile" and isinstance(showcase, dict) else None
-    return InventoryResponse(skins=list(skins.values()), weapons=weapons, showcase=extras)
+
