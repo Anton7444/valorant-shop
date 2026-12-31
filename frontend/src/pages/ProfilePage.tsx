@@ -50,6 +50,9 @@ function CurrencyTile({
 // Each Tencent scoreboard costs a few upstream calls, so only the newest matches load by themselves.
 const AUTO_SCOREBOARDS = 10;
 
+// Agents the mobile game doesn't have.
+const NOT_ON_MOBILE = new Set(['Hush']);
+
 const ROLE_ORDER = ['Duelist', 'Initiator', 'Controller', 'Sentinel'];
 
 const ROLE_NAMES: Record<string, Record<string, string>> = {
@@ -211,11 +214,12 @@ function Profile({ game, onGame }: { game: TencentGame; onGame: (game: TencentGa
     // Tencent doesn't say which agents the account owns, so show the whole roster, with the
     // ones in the loaded matches (newest first) at the front and nothing marked as locked.
     const played = allMatches.map((m) => matchAgent(m.agent_name, m.agent_uuid)).filter((hero) => hero !== undefined);
-    return [...new Set([...played, ...matchAgent.all])].map((hero): AgentInfo => ({
+    const roster = game === 'mobile' ? matchAgent.all.filter((hero) => !NOT_ON_MOBILE.has(hero.names['en-US'])) : matchAgent.all;
+    return [...new Set([...played, ...roster])].map((hero): AgentInfo => ({
       uuid: hero.uuid, role: hero.role, name: hero.names[language], owned: null,
       icon: `https://media.valorant-api.com/agents/${hero.uuid}/displayicon.png`,
     }));
-  }, [profile, allMatches, language, cn]);
+  }, [profile, allMatches, language, cn, game]);
   const roles = useMemo(() => {
     const present = new Set(agents.map((a) => a.role).filter(Boolean));
     return [...ROLE_ORDER.filter((r) => present.has(r)), ...[...present].filter((r) => !ROLE_ORDER.includes(r))];
