@@ -1,6 +1,6 @@
 import GameAvatar from './GameAvatar';
 import { useText } from '../context/useText';
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import * as api from '../api/client';
 import { useAuth } from '../hooks/useAuth';
@@ -11,6 +11,25 @@ import CnQrLogin from './CnQrLogin';
 const button = 'rounded border border-border px-3 py-2 text-xs font-semibold text-text-primary hover:border-accent-teal disabled:opacity-50';
 const field = 'w-full rounded border border-border bg-bg-primary px-3 py-2 text-sm text-text-primary focus:border-accent-teal';
 type Mode = GameLink['provider'] | null;
+
+/** Opens Riot's own sign-in page, where the cookies to paste below come from. The address is fetched
+    up front so tapping it is a plain link, which phones never block as a pop-up. */
+function RiotLoginLink({ className }: { className: string }) {
+  const tr = useText();
+  const [url, setUrl] = useState<string | null>(null);
+  useEffect(() => {
+    let active = true;
+    api.getAuthUrl().then((res) => { if (active) setUrl(res.auth_url); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
+  if (!url) return null;
+  return (
+    <div className="space-y-1">
+      <a href={url} target="_blank" rel="noopener noreferrer" className={`${className} inline-block`}>{tr('Open Riot login')}</a>
+      <p className="text-xs">{tr('Tick "Stay signed in". A "can\'t connect" page after logging in is normal; then export the cookies.')}</p>
+    </div>
+  );
+}
 
 export default function GameAccounts({ account }: { account: AccountInfo }) {
   const tr = useText();
@@ -124,6 +143,7 @@ export default function GameAccounts({ account }: { account: AccountInfo }) {
               <CnQrLogin onSuccess={(token) => void linkScan(token)} onBack={() => show(null)} />
             </>
           )}
+          {mode === 'riot' && <RiotLoginLink className={button} />}
           {mode === 'riot' && (
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void change(() => api.linkRiot(cookies.trim(), label)); }}>
               <p className="text-xs">{tr('Only verified Riot cookies can link an account. A localhost redirect signs you in temporarily on this device.')}</p>
