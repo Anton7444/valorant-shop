@@ -173,14 +173,17 @@ async def get_account(request: Request) -> dict:
 
 @router.post("/account/riot")
 async def link_riot(body: CookiesBody, request: Request) -> dict:
-    """Add or reconnect a Riot login of this Google account from exported cookies."""
+    """Add or reconnect a Riot login of this Google account. Takes either exported cookies (renewed
+    from then on) or the localhost address Riot ends on after signing in (lasts an hour)."""
     _, sub = _current(request)
     _check_rate_limit(_client_ip(request))
-    cookies = riot_refresh.parse_cookies(body.cookies)
-    if "ssid" not in cookies:
-        return {"status": "error", "error": "No Riot login cookie (ssid) found. Export the cookies of auth.riotgames.com right after logging in."}
+    pasted = body.cookies.strip()
+    redirect = "access_token=" in pasted
+    cookies = {} if redirect else riot_refresh.parse_cookies(pasted)
+    if not redirect and "ssid" not in cookies:
+        return {"status": "error", "error": "Paste the whole address Riot ended on (it contains access_token), or cookies with ssid."}
     try:
-        riot = await account_session.link(sub, cookies)
+        riot = await (account_session.link_redirect(pasted) if redirect else account_session.link(sub, cookies))
     except riot_auth.AuthenticationError as e:
         return {"status": "error", "error": str(e)}
     except riot_auth.RateLimitError:
