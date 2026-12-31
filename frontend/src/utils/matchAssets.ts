@@ -14,7 +14,8 @@ function catalog(rows: string[][]) {
     const asset = { uuid, role, names: { 'zh-CN': cn, 'zh-TW': tw, 'en-US': en } };
     for (const name of [uuid, cn, tw, en]) index.set(key(name), asset);
   }
-  return (name: string, uuid?: string | null) => index.get(key(uuid ?? '')) ?? index.get(key(name));
+  const find = (name: string, uuid?: string | null) => index.get(key(uuid ?? '')) ?? index.get(key(name));
+  return Object.assign(find, { all: [...new Set(index.values())] });
 }
 
 export const matchAgent = catalog([

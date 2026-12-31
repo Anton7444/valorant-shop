@@ -198,17 +198,13 @@ export default function ProfilePage() {
   const { language } = useLanguage();
   const agents = useMemo(() => {
     if (!cn || profile?.agents.length) return profile?.agents ?? [];
-    // A match proves that an agent was played, not that the account owns it.
-    const recent = new Map<string, AgentInfo>();
-    for (const m of allMatches) {
-      const hero = matchAgent(m.agent_name, m.agent_uuid);
-      if (!hero || recent.has(hero.uuid)) continue;
-      recent.set(hero.uuid, {
-        uuid: hero.uuid, role: hero.role, name: hero.names[language], owned: null,
-        icon: `https://media.valorant-api.com/agents/${hero.uuid}/displayicon.png`,
-      });
-    }
-    return [...recent.values()];
+    // Tencent doesn't say which agents the account owns, so show the whole roster, with the
+    // ones in the loaded matches (newest first) at the front and nothing marked as locked.
+    const played = allMatches.map((m) => matchAgent(m.agent_name, m.agent_uuid)).filter((hero) => hero !== undefined);
+    return [...new Set([...played, ...matchAgent.all])].map((hero): AgentInfo => ({
+      uuid: hero.uuid, role: hero.role, name: hero.names[language], owned: null,
+      icon: `https://media.valorant-api.com/agents/${hero.uuid}/displayicon.png`,
+    }));
   }, [profile, allMatches, language, cn]);
   const roles = useMemo(() => {
     const present = new Set(agents.map((a) => a.role).filter(Boolean));
@@ -264,7 +260,7 @@ export default function ProfilePage() {
             </section>
 
             <section>
-              <SectionTitle hint={profile.agents.length ? tr('{0} / {1} unlocked', ownedCount, profile.agents.length) : agents.length ? tr('Recently played') : undefined}>
+              <SectionTitle hint={profile.agents.length ? tr('{0} / {1} unlocked', ownedCount, profile.agents.length) : cn ? tr('Recently played first') : undefined}>
                 {tr('Agents')}
               </SectionTitle>
               {!agents.length && unavailable.has('agents') ? (

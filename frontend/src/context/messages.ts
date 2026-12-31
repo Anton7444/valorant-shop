@@ -79,7 +79,7 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "{0} (locked)": ["{0}（未解鎖）", "{0}（未解锁）"],
   "Battle pass data is not yet available for CN accounts.": ["暫無通行證資料。", "暂无通行证数据。"],
   "{0} matches · Hit data for {1}": ["共 {0} 場 · 命中資料 {1} 場", "共 {0} 场 · 命中数据 {1} 场"],
-  "Recently played": ["近期使用", "近期使用"],
+  "Recently played first": ["近期使用排在前面", "近期使用排在前面"],
   "Recent matches": ["近期戰績", "近期战绩"],
   "Plants": ["安裝", "安放"],
   "Defuses": ["拆除", "拆除"],
