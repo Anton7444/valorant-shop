@@ -1069,7 +1069,9 @@ async def get_inventory(cookies: dict[str, str], game: str = "pc") -> InventoryR
         offer = await _resolve_cn_skin(
             {"goods_name": item["name"], "goods_pic": _picture(item), "goods_id": str(item.get("id") or "")}, idx
         )
-        skins.setdefault(offer.uuid, OwnedSkin(**offer.model_dump(), weapon=str(item.get("gun_name") or "")))
+        # The English gun name is what the site can translate; Tencent's Chinese ones differ.
+        weapon = str(item.get("gun_e_name") or item.get("gun_name") or "")
+        skins.setdefault(offer.uuid, OwnedSkin(**offer.model_dump(), weapon=weapon))
 
     collections = []
     for key, answer in zip(_COLLECTIONS, rest, strict=True):
