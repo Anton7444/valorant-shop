@@ -141,7 +141,8 @@ async def run():
         info = await read(first)
         assert len(info["links"]) == 4 and info["riot"]["puuid"] == "cn:cn2"
         assert not info["seen"] and not accounts.linked_subs()
-        assert len(accounts.renewable_links()) == 2
+        assert len(accounts.renewable_links()) == 4  # both Riot cookie links and both Tencent links
+        assert all(l["expires_at"] is None for l in info["links"] if l["provider"] == "tencent")
         cn2, cn1 = info["links"][:2]
         assert cn2["provider"] == "tencent"
         old = {**first, "X-Game-Link": r1["id"]}
@@ -240,9 +241,11 @@ async def run():
             assert response.status_code == 422
         assert (await read(second)) == before
         assert (await change("select", cn1["id"])).is_success
-        with patch("time.time", return_value=time.time() + 31 * 86400):
-            assert (await read(second))["riot"]["state"] == "expired"
+        # A Tencent link renews itself and only expires once renewing has failed for 30 days.
+        later = time.time() + 31 * 86400
+        with patch("time.time", return_value=later), patch.object(cn_store, "renew_cookies", return_value=None):
             assert (await client.get("/store/daily", headers=first)).status_code == 409
+            assert (await read(second))["riot"]["state"] == "expired"
         await client.post("/account/delete", headers=first)
         assert not (await client.get("/auth/session", headers=second)).json()["valid"]
         assert not accounts._db.execute("SELECT 1 FROM game_links WHERE sub='a'").fetchone()

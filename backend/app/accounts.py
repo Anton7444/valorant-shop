@@ -184,6 +184,12 @@ class AccountStore:
                 UPDATE accounts SET riot=NULL,riot_state='none',riot_puuid=NULL,seen='{}'
                 WHERE riot_state!='none' OR riot IS NOT NULL
             """)
+        # Tencent links made before they renewed themselves still carry a 30-day end date.
+        with self._db:
+            self._db.execute(
+                "UPDATE game_links SET expires=NULL WHERE provider='tencent' AND payload IS NOT NULL AND expires>?",
+                (time.time(),),
+            )
         try:
             os.chmod(settings.ACCOUNT_DB, 0o600)
         except OSError:
@@ -375,7 +381,8 @@ class AccountStore:
     def link_game(self, sub: str, login: dict, label: str = "") -> None:
         """Upsert a verified login. Renewals must use update_login so they never select a player."""
         provider = "tencent" if login.get("shard") == "cn" else "riot"
-        expiry = None if login.get("cookies") else login.get("expires_at")
+        # Riot cookie links and Tencent links renew themselves, so they have no fixed end.
+        expiry = None if login.get("cookies") or provider == "tencent" else login.get("expires_at")
         blob = self._f.encrypt(json.dumps(login).encode())
         try:
             with self._lock, self._db as db:
@@ -472,7 +479,7 @@ class AccountStore:
     def renewable_links(self) -> list[tuple[str, str]]:
         with self._lock:
             return [(r["sub"], r["id"]) for r in self._db.execute(
-                "SELECT sub,id FROM game_links WHERE provider='riot' AND payload IS NOT NULL AND expires IS NULL"
+                "SELECT sub,id FROM game_links WHERE payload IS NOT NULL AND expires IS NULL"
             )]
 
     def linked_subs(self) -> list[str]:

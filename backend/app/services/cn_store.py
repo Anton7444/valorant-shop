@@ -239,6 +239,28 @@ async def _refresh_third_token(client: httpx.AsyncClient, cookies: dict[str, str
     return cookies.get("access_token", "")
 
 
+async def renew_cookies(cookies: dict[str, str]) -> dict[str, str] | None:
+    """Trade the current ticket for a fresh one so the sign-in doesn't run out. None if Tencent says no
+    or can't be reached; the old cookies are then still the best there is."""
+    ct = cookies.get("ct", "").strip()
+    if not ct:
+        return None
+    try:
+        async with _build_client(cookies) as client:
+            new_ct, ok, reason = await _refresh_web_ticket(client, ct, cookies.get("userId", ""))
+            if not ok:
+                logger.warning("CN ticket renewal refused: %s", reason)
+                return None
+            try:
+                await _refresh_third_token(client, cookies)
+            except (httpx.HTTPError, ValueError):
+                logger.warning("CN third-party token not renewed")  # the new ticket still counts
+            return _export_cookies(client, cookies, new_ct)
+    except (httpx.HTTPError, ValueError) as exc:
+        logger.warning("CN ticket renewal failed (%s)", type(exc).__name__)
+        return None
+
+
 def _split_role_name(raw: str) -> tuple[str, str]:
     """Split 'Name#1234' into ('Name', '1234'), or ('Name', '') if no tag."""
     text = (raw or "").strip()

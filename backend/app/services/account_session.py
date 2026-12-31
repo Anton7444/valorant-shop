@@ -1,4 +1,4 @@
-"""Restore the shared game selection and renew linked Riot logins independently."""
+"""Restore the shared game selection and renew linked game logins independently."""
 
 import asyncio
 import logging
@@ -12,11 +12,13 @@ from fastapi import HTTPException
 from app.accounts import accounts
 from app.config import settings
 from app.models.auth import SessionData
-from app.services import profile, riot_auth, riot_refresh
+from app.services import cn_store, profile, riot_auth, riot_refresh
 
 logger = logging.getLogger(__name__)
 
 RENEW_BEFORE = 600  # seconds
+TENCENT_RENEW_EVERY = 6 * 3600
+TENCENT_LIFETIME = 30 * 86400  # how long a Tencent login lasts after its last successful renewal
 _locks: WeakValueDictionary[str, asyncio.Lock] = WeakValueDictionary()
 
 
@@ -61,6 +63,15 @@ async def _renew(sub: str, login: dict, version: str) -> bool:
     return accounts.update_login(sub, version, login)
 
 
+async def _renew_tencent(sub: str, login: dict, version: str) -> None:
+    now = time.time()
+    cookies = await cn_store.renew_cookies(login.get("cn_cookies") or {})
+    login["tried_at"] = now  # a refusal is not asked again straight away
+    if cookies:
+        login.update(cn_cookies=cookies, renewed_at=now, expires_at=now + TENCENT_LIFETIME)
+    accounts.update_login(sub, version, login)
+
+
 async def session_for(sub: str, link_id: str | None = None, *, force: bool = False) -> SessionData:
     """Interactive requests follow the shared selection. Keepalive pins a specific Riot link."""
     if not link_id:
@@ -72,6 +83,13 @@ async def session_for(sub: str, link_id: str | None = None, *, force: bool = Fal
         if not current:
             raise HTTPException(409, "riot_expired")
         login, version = current
+        tried = max(login.get("renewed_at", 0), login.get("tried_at", 0))
+        if login.get("shard") == "cn" and (force or time.time() - tried >= TENCENT_RENEW_EVERY):
+            await _renew_tencent(sub, login, version)
+            current = accounts.get_login(sub, link_id)
+            if not current:
+                raise HTTPException(409, "game_expired")
+            login, version = current
         if login.get("cookies") and (force or login["expires_at"] - time.time() <= RENEW_BEFORE):
             await _renew(sub, login, version)
             current = accounts.get_login(sub, link_id)
@@ -107,7 +125,8 @@ async def keepalive_loop() -> None:
         for sub, link_id in accounts.renewable_links():
             try:
                 session = await session_for(sub, link_id, force=True)
-                await profile.index_in_background(session)
+                if not session.is_tencent:
+                    await profile.index_in_background(session)
             except Exception as exc:  # noqa: BLE001 - isolate failures between accounts
                 logger.debug("Login maintenance skipped (%s)", type(exc).__name__)
             await asyncio.sleep(3)
