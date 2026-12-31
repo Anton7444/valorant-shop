@@ -1,5 +1,5 @@
 import asyncio
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 
@@ -85,8 +85,8 @@ async def wallet(session: StoreSession) -> Wallet:
 
 
 @router.get("/inventory", response_model=InventoryResponse)
-async def inventory(session: StoreSession) -> InventoryResponse:
-    return await platforms.for_session(session).inventory(session)
+async def inventory(session: StoreSession, game: Literal["pc", "mobile"] = "pc") -> InventoryResponse:
+    return await platforms.for_session(session).inventory(session, game)
 
 
 _warmed = False

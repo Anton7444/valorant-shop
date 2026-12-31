@@ -1,4 +1,6 @@
 import { isTencentId } from '../utils/platform';
+import GameToggle from '../components/GameToggle';
+import { useTencentGame, type TencentGame } from '../utils/tencentGame';
 import { tencentBoard } from '../utils/scoreboard';
 import { matchAgent } from '../utils/matchAssets';
 import { normalizeQueue } from '../context/translate';
@@ -73,6 +75,14 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
 }
 
 export default function ProfilePage() {
+  const [game, setGame] = useTencentGame();
+  const { state } = useAuth();
+  const cn = isTencentId(state.puuid);
+  // Keyed by game, so switching starts the page over with that game's data.
+  return <Profile key={cn ? game : 'pc'} game={cn ? game : 'pc'} onGame={setGame} />;
+}
+
+function Profile({ game, onGame }: { game: TencentGame; onGame: (game: TencentGame) => void }) {
   const tr = useText();
   const { state, dispatch } = useAuth();
   const cn = isTencentId(state.puuid);
@@ -92,7 +102,7 @@ export default function ProfilePage() {
   useEffect(() => {
     let current = true;
     api
-      .getProfile()
+      .getProfile(game)
       .then((res) => { if (current) setProfile(res); })
       .catch((err) => {
         if (!current) return;
@@ -106,7 +116,7 @@ export default function ProfilePage() {
       })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [attempt, dispatch, navigate]);
+  }, [attempt, dispatch, navigate, game]);
 
   // Older matches fetched with "Load more" (the first 20 come with the profile).
   const [moreMatches, setMoreMatches] = useState<MatchSummary[]>([]);
@@ -132,7 +142,7 @@ export default function ProfilePage() {
         const split = item.indexOf('|');
         const id = item.slice(split + 1);
         try {
-          const rows = await api.getScoreboard(id, Number(item.slice(0, split)));
+          const rows = await api.getScoreboard(id, Number(item.slice(0, split)), game);
           if (!active) return;
           if (rows.length) onLoaded(id, rows);
         } catch {
@@ -141,13 +151,13 @@ export default function ProfilePage() {
       }
     })();
     return () => { active = false; };
-  }, [statIds, onLoaded]);
+  }, [statIds, onLoaded, game]);
 
   function loadMore() {
     setLoadingMore(true);
     setMoreError(null);
     api
-      .getMatches(nextStart)
+      .getMatches(nextStart, game)
       .then((res) => {
         setMoreMatches((cur) => {
           const seen = new Set(cur.map((m) => m.match_id).concat((profile?.matches ?? []).map((m) => m.match_id)));
@@ -220,6 +230,7 @@ export default function ProfilePage() {
       <AppHeader wallet={profile?.wallet} />
 
       <main id="main" className="mx-auto max-w-6xl space-y-12 px-4 py-10">
+        {cn && <GameToggle game={game} onChange={onGame} />}
         {loading ? (
           <ProfileSkeleton />
         ) : error || !profile ? (
@@ -243,7 +254,7 @@ export default function ProfilePage() {
                 </h1>
                 <p className="mt-1 text-xs text-text-secondary">
                   {profile.level !== null ? tr('Level {0} ·', profile.level) + ' ' : ''}
-                  {cn ? <span className="text-accent-teal">{tr('Tencent · PC')} {profile.rank && `· ${tr.rank(profile.rank)}`}</span> :
+                  {cn ? <span className="text-accent-teal">{game === 'mobile' ? tr('Tencent · Mobile') : tr('Tencent · PC')} {profile.rank && `· ${tr.rank(profile.rank)}`}</span> :
                     <span className="font-mono">{profile.puuid.slice(0, 8)}</span>}
                 </p>
               </div>

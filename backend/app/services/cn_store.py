@@ -39,6 +39,8 @@ from app.models.store import (
     NightMarketOffer,
     NightMarketResponse,
     OwnedSkin,
+    Showcase,
+    ShowcaseItem,
     SkinOffer,
 )
 from app.services import asset_cache, storefront
@@ -48,6 +50,12 @@ logger = logging.getLogger(__name__)
 CN_API_BASE = "https://app.mval.qq.com"
 CN_COOKIE_DOMAIN = "app.mval.qq.com"
 CN_COMMON_PARAMS = {"source_game_zone": "agame", "game_zone": "agame"}
+# The companion app serves two games: the PC one ("agame") and the mobile one ("codev"). Career and
+# showcase calls name the game in their path and query; everything else is shared.
+_ZONES = {
+    "pc": ("agame", CN_COMMON_PARAMS),
+    "mobile": ("codev", {"source_game_zone": "agame", "game_zone": "codev"}),
+}
 CN_USER_AGENT = (
     "mval/2.6.0.10062 Channel/5 Mozilla/5.0 "
     "(Linux; Android 16; wv) AppleWebKit/537.36"
@@ -152,8 +160,10 @@ def _export_cookies(client: httpx.AsyncClient, original: dict[str, str], ct: str
     return merged
 
 
-async def _api_post(client: httpx.AsyncClient, path: str, body: dict | None = None) -> dict:
-    resp = await client.post(path, params=CN_COMMON_PARAMS, json=body or {})
+async def _api_post(
+    client: httpx.AsyncClient, path: str, body: dict | None = None, params: dict | None = None
+) -> dict:
+    resp = await client.post(path, params=params or CN_COMMON_PARAMS, json=body or {})
     resp.raise_for_status()
     return _decode_json(resp.text)
 
@@ -255,6 +265,7 @@ class CNRoleError(CNStoreError):
     MISSING = "No VALORANT PC role is linked in the companion app."
     AMBIGUOUS = "Could not identify the active VALORANT PC role."
     UNAVAILABLE = "Could not load your VALORANT PC role. Try again."
+    NO_MOBILE = "No VALORANT Mobile role is linked in the companion app."
 
 
 def _role_platform(role: dict) -> str:
@@ -286,6 +297,10 @@ def _role_platform(role: dict) -> str:
 
 
 def _pc_role(data: dict) -> dict:
+    return _game_role(data, "pc")
+
+
+def _game_role(data: dict, game: str) -> dict:
     roles = data.get("list")
     if not isinstance(roles, list) or not roles:
         nested = [data.get(k) for k in ("role_info", "role", "main_role") if data.get(k)]
@@ -296,8 +311,10 @@ def _pc_role(data: dict) -> dict:
         if isinstance(r, dict)
         and any(r.get(k) for k in ("game_role_id", "gameRoleId", "scene", "role_name", "roleName"))
     ]
-    pc = [r for r in candidates if _role_platform(r) == "pc"]
+    pc = [r for r in candidates if _role_platform(r) == game]
     if not pc:
+        if game == "mobile":
+            raise CNRoleError(CNRoleError.NO_MOBILE)
         if roles == [] or (candidates and all(_role_platform(r) == "mobile" for r in candidates)):
             raise CNRoleError(CNRoleError.MISSING)
         logger.warning("CN PC role not identifiable: candidate count=%d", len(candidates))
@@ -311,7 +328,7 @@ def _pc_role(data: dict) -> dict:
     return {**role, "game_role_id": role.get("game_role_id") or role.get("gameRoleId")}
 
 
-async def _fetch_main_role(client: httpx.AsyncClient) -> dict:
+async def _fetch_main_role(client: httpx.AsyncClient, game: str = "pc") -> dict:
     try:
         result = await _api_post(
             client,
@@ -326,7 +343,7 @@ async def _fetch_main_role(client: httpx.AsyncClient) -> dict:
     data = result.get("data")
     if result.get("result") not in (0, "0") or not isinstance(data, dict):
         raise CNRoleError(CNRoleError.UNAVAILABLE)
-    return {**_pc_role(data), "social_avatar": _social_avatar(data.get("list"))}
+    return {**_game_role(data, game), "social_avatar": _social_avatar(data.get("list"))}
 
 
 def _social_avatar(roles: object) -> str | None:
@@ -736,6 +753,15 @@ def _parse_cn_match(rec: dict, idx: int) -> MatchSummary:
         except (TypeError, ValueError):
             rounds_lost = None
 
+    if rounds_won == 0 and rounds_lost == 0:  # the mobile list sends zeros instead of the score
+        rounds_won = rounds_lost = None
+
+    tier = rec.get("competitive_tier") if isinstance(rec.get("competitive_tier"), dict) else {}
+    try:
+        rr_change = int(str(tier.get("competitive_point_change") or "").strip())
+    except ValueError:
+        rr_change = None
+
     won: bool | None = None
     raw_res = str(rec.get("result_title") or rec.get("game_result") or rec.get("result") or "").strip().lower()
     if raw_res in ("win", "victory", "1", "true", "胜", "胜利", "获胜"):
@@ -774,19 +800,22 @@ def _parse_cn_match(rec: dict, idx: int) -> MatchSummary:
         won=won,
         rounds_won=rounds_won,
         rounds_lost=rounds_lost,
+        rr_change=rr_change,
+        rank_icon=str(tier.get("competitive_tier_icon") or "") or None,
     )
 
 
 async def _cn_history_page(
-    client: httpx.AsyncClient, active_role: dict, page_no: int, page_size: int
+    client: httpx.AsyncClient, active_role: dict, page_no: int, page_size: int, game: str = "pc"
 ) -> tuple[list[dict], bool]:
+    zone, params = _ZONES[game]
     grid = active_role.get("game_role_id")
     scene = active_role.get("scene")
     if not grid or scene in (None, ""):
-        raise CNStoreError("Missing PC history parameters")
+        raise CNStoreError("Missing history parameters")
     result = await _api_post(
         client,
-        "/go/agame/career/record/list",
+        f"/go/{zone}/career/record/list",
         {
             "game_role_id": str(grid),
             "scene": scene,
@@ -794,6 +823,7 @@ async def _cn_history_page(
             "page_size": page_size,
             "_t": int(time.time()),
         },
+        params,
     )
     data = result.get("data")
     if result.get("result") not in (0, "0") or not isinstance(data, dict):
@@ -810,18 +840,21 @@ async def _cn_history_page(
 
 
 async def get_cn_matches(
-    cookies: dict[str, str], role: dict | None = None, page_no: int = 1, page_size: int = 20
+    cookies: dict[str, str], role: dict | None = None, page_no: int = 1, page_size: int = 20,
+    game: str = "pc",
 ) -> MatchesResponse:
     """A successful empty list is different from a failed or malformed response."""
     if not cookies:
         raise CNRoleError(CNRoleError.UNAVAILABLE)
     async with _build_client(cookies) as client:
-        active_role = role if role is not None else await _fetch_main_role(client)
-        records, has_more = await _cn_history_page(client, active_role, page_no, page_size)
+        active_role = role if role is not None else await _fetch_main_role(client, game)
+        records, has_more = await _cn_history_page(client, active_role, page_no, page_size, game)
     matches = [_parse_cn_match(r, (page_no - 1) * page_size + i) for i, r in enumerate(records)]
     for match, record in zip(matches, records, strict=True):
         if record.get("battle_id") or record.get("match_id"):
             match.cn_page = page_no
+            if game == "mobile":
+                match.cn_game = game
     return MatchesResponse(matches=matches, has_more=has_more)
 
 
@@ -850,25 +883,27 @@ def _cn_player(row: dict, role_id: str) -> CNPlayer:
         first_kills=_stat(row.get("first_kill_count")),
         plants=_stat(row.get("plant_count")),
         defuses=_stat(row.get("defuse_count")),
+        adr=_stat(row.get("damage")),
     )
 
 
-async def get_cn_scoreboard(cookies: dict[str, str], battle: str, page: int) -> list[CNPlayer]:
+async def get_cn_scoreboard(cookies: dict[str, str], battle: str, page: int, game: str = "pc") -> list[CNPlayer]:
+    zone, params = _ZONES[game]
     if not cookies:
         raise CNRoleError(CNRoleError.UNAVAILABLE)
     async with _build_client(cookies) as client:
-        role = await _fetch_main_role(client)
-        # Resolve both IDs from the active PC role. Never accept a client-supplied scene or role.
-        records, _ = await _cn_history_page(client, role, page, 20)
+        role = await _fetch_main_role(client, game)
+        # Resolve both IDs from the active role. Never accept a client-supplied scene or role.
+        records, _ = await _cn_history_page(client, role, page, 20, game)
         rec = next((r for r in records if str(r.get("battle_id") or r.get("match_id") or "") == battle), None)
         if not rec:
             raise CNStoreError("Match not in PC history")
-        result = await _api_post(client, "/go/agame/career/record/scoreboard", {
+        result = await _api_post(client, f"/go/{zone}/career/record/scoreboard", {
             "battle_id": rec.get("battle_id") or rec["match_id"],
             "match_id": rec.get("match_id") or rec["battle_id"],
             "scene": role["scene"],
             "_t": int(time.time()),
-        })
+        }, params)
     data = result.get("data")
     rows = data.get("scoreboard") if isinstance(data, dict) else None
     if result.get("result") not in (0, "0") or not isinstance(rows, list):
@@ -879,11 +914,11 @@ async def get_cn_scoreboard(cookies: dict[str, str], battle: str, page: int) -> 
     return players
 
 
-async def get_cn_profile(cookies: dict[str, str], puuid: str) -> ProfileResponse:
+async def get_cn_profile(cookies: dict[str, str], puuid: str, game: str = "pc") -> ProfileResponse:
     if not cookies:
         raise CNRoleError(CNRoleError.UNAVAILABLE)
     async with _build_client(cookies) as client:
-        role = await _fetch_main_role(client)
+        role = await _fetch_main_role(client, game)
 
     game_name, tag_line = _split_role_name(_pick_role_name(role))
     try:
@@ -893,7 +928,7 @@ async def get_cn_profile(cookies: dict[str, str], puuid: str) -> ProfileResponse
 
     unavailable = ["wallet", "agents"]
     try:
-        history = await get_cn_matches(cookies, role=role)
+        history = await get_cn_matches(cookies, role=role, game=game)
     except (CNStoreError, httpx.HTTPError, ValueError):
         unavailable.append("matches")
         history = MatchesResponse(matches=[], has_more=False)
@@ -910,16 +945,35 @@ async def get_cn_profile(cookies: dict[str, str], puuid: str) -> ProfileResponse
     )
 
 
-async def get_showcase(cookies: dict[str, str]) -> InventoryResponse:
+def _showcase_extras(showcase: dict) -> Showcase:
+    """The rest of the mobile display case: player card, title and the sprays / charms on show."""
+    items = [
+        ShowcaseItem(
+            type=str(i.get("item_type") or ""), name=str(i.get("name") or ""), icon=str(i.get("img_url") or "")
+        )
+        for i in showcase.get("item_list") or []
+        if isinstance(i, dict) and i.get("name")
+    ]
+    card = str(showcase.get("card_img_url") or "")
+    return Showcase(
+        card_image=card if card.endswith((".png", ".jpg")) else None,
+        title=str(showcase.get("title") or "") or None,
+        collection=str(showcase.get("skin_collection_text") or "") or None,
+        items=items,
+    )
+
+
+async def get_showcase(cookies: dict[str, str], game: str = "pc") -> InventoryResponse:
+    zone, params = _ZONES[game]
     """Only the authenticated player's showcase. Never infer ownership from the public catalog."""
     if not cookies:
         raise CNRoleError(CNRoleError.UNAVAILABLE)
     async with _build_client(cookies) as client:
-        role = await _fetch_main_role(client)
+        role = await _fetch_main_role(client, game)
         if role.get("scene") in (None, ""):
-            raise CNStoreError("Missing PC showcase scene")
-        # The PC showcase takes the scene alone, unlike career history.
-        result = await _api_post(client, "/go/agame/asset/showcase/get", {"scene": role["scene"]})
+            raise CNStoreError("Missing showcase scene")
+        # The showcase takes the scene alone, unlike career history.
+        result = await _api_post(client, f"/go/{zone}/asset/showcase/get", {"scene": role["scene"]}, params)
     data = result.get("data")
     if result.get("result") not in (0, "0") or not isinstance(data, dict):
         code = result.get("result")
@@ -954,10 +1008,12 @@ async def get_showcase(cookies: dict[str, str]) -> InventoryResponse:
             },
             idx,
         )
-        skins.setdefault(
-            offer.uuid, OwnedSkin(**offer.model_dump(), weapon=str(item.get("gun_name") or ""))
-        )
+        weapon = str(item.get("gun_name") or "")
+        if not weapon and game == "mobile":
+            weapon = str(name).split()[-1]  # mobile names are "<skin line> <weapon>"
+        skins.setdefault(offer.uuid, OwnedSkin(**offer.model_dump(), weapon=weapon))
     if any(items) and not skins:
         raise CNStoreError("Unknown showcase format")
     weapons = sorted({s.weapon for s in skins.values() if s.weapon})
-    return InventoryResponse(skins=list(skins.values()), weapons=weapons)
+    extras = _showcase_extras(showcase) if game == "mobile" and isinstance(showcase, dict) else None
+    return InventoryResponse(skins=list(skins.values()), weapons=weapons, showcase=extras)

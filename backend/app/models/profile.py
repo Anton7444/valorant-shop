@@ -66,10 +66,13 @@ class CNPlayer(BaseModel):
     first_kills: int | None
     plants: int | None
     defuses: int | None
+    adr: int | None = None  # damage per round; only the mobile scoreboard has it
 
 
 class MatchSummary(BaseModel):
     cn_page: int | None = None
+    cn_game: str | None = None  # "mobile" for Tencent's mobile game, else unset
+    rank_icon: str | None = None  # Tencent mobile: picture of the rank after the match
     acs: int | None = None
     match_id: str
     map_uuid: str | None = None
