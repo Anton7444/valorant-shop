@@ -26,7 +26,7 @@ function RiotLoginLink({ className }: { className: string }) {
   return (
     <div className="space-y-1">
       <a href={url} target="_blank" rel="noopener noreferrer" className={`${className} inline-block`}>{tr('Open Riot login')}</a>
-      <p className="text-xs">{tr('Tick "Stay signed in". A "can\'t connect" page after logging in is normal; then export the cookies.')}</p>
+      <p className="text-xs">{tr('A "can\'t connect" page after logging in is normal: copy its whole address and paste it below. For cookies, tick "Stay signed in".')}</p>
     </div>
   );
 }
@@ -131,7 +131,7 @@ export default function GameAccounts({ account }: { account: AccountInfo }) {
       {mode && (
         <div className="space-y-3 rounded border border-border bg-bg-primary/40 p-3">
           <div className="flex items-center justify-between gap-3">
-            <strong className="text-text-primary">{mode === 'tencent' ? tr('Link Tencent account') : tr('Link Riot account with cookies')}</strong>
+            <strong className="text-text-primary">{mode === 'tencent' ? tr('Link Tencent account') : tr('Link Riot account')}</strong>
             <button disabled={busy} onClick={() => show(null)} className="text-xs underline">{tr('Cancel')}</button>
           </div>
           <p className="text-xs leading-relaxed">{tr('The login is stored encrypted on this server. Linking selects it on all devices. Signing in again updates the same entry.')}</p>
@@ -146,9 +146,8 @@ export default function GameAccounts({ account }: { account: AccountInfo }) {
           {mode === 'riot' && <RiotLoginLink className={button} />}
           {mode === 'riot' && (
             <form className="space-y-3" onSubmit={(e) => { e.preventDefault(); void change(() => api.linkRiot(cookies.trim(), label)); }}>
-              <p className="text-xs">{tr('Only verified Riot cookies can link an account. A localhost redirect signs you in temporarily on this device.')}</p>
-              <p className="text-xs">{tr('Use your own auth.riotgames.com cookies. They grant access to your account. Only use a server you trust.')}</p>
-              <textarea className={field} value={cookies} onChange={(e) => setCookies(e.target.value)} aria-label={tr('Riot cookies')} rows={3} spellCheck={false} autoComplete="off" placeholder={tr('Paste exported Riot cookies')} />
+              <p className="text-xs">{tr('Paste either the localhost address (easy on a phone, lasts 1 hour) or your auth.riotgames.com cookies (renews itself). Both give access to your account, so only use a server you trust.')}</p>
+              <textarea className={field} value={cookies} onChange={(e) => setCookies(e.target.value)} aria-label={tr('Localhost address or Riot cookies')} rows={3} spellCheck={false} autoComplete="off" placeholder={tr('Paste the localhost address or Riot cookies')} />
               <button className={button} type="submit" disabled={busy || !cookies.trim()}>{tr('Link Riot account')}</button>
             </form>
           )}

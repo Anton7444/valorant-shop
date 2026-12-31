@@ -1,6 +1,8 @@
 """Restore the shared game selection and renew linked game logins independently."""
 
 import asyncio
+import base64
+import json
 import logging
 import time
 from datetime import UTC, datetime
@@ -41,6 +43,41 @@ async def link(sub: str, cookies: dict[str, str]) -> dict:
         "expires_at": time.time() + max(expires_in - 120, 60),
     }
     return riot
+
+
+def _token_expiry(access_token: str) -> float:
+    """When a Riot access token stops working, from the token itself (they last an hour)."""
+    try:
+        payload = access_token.split(".")[1]
+        claims = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        return float(claims["exp"])
+    except (IndexError, KeyError, TypeError, ValueError):
+        return time.time() + 3600
+
+
+async def link_redirect(url: str) -> dict:
+    """A login from the localhost address Riot ends on. It has no cookies to renew with, so it only
+    lasts as long as its token. Raises riot_auth errors."""
+    tokens = riot_auth.extract_tokens(url)
+    access, id_token = tokens["access_token"], tokens.get("id_token", "")
+    expires = _token_expiry(access) - 120
+    if expires <= time.time():
+        raise riot_auth.AuthenticationError("That Riot login has expired. Sign in again and paste the new address.")
+    # Riot itself says which player the token belongs to; nothing typed by the user is trusted.
+    entitlements, puuid, (region, shard) = await asyncio.gather(
+        riot_auth.get_entitlements(access),
+        riot_auth.get_player_info(access),
+        riot_auth.get_region(access, id_token),
+    )
+    return {
+        "access_token": access,
+        "id_token": id_token,
+        "entitlements": entitlements,
+        "puuid": puuid,
+        "shard": shard,
+        "region": region,
+        "expires_at": expires,
+    }
 
 
 async def _renew(sub: str, login: dict, version: str) -> bool:
