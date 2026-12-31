@@ -55,7 +55,7 @@ class SessionStore:
         return self._db, self._fernet
 
     def _persist_cn(self, token: str, data: SessionData) -> None:
-        if data.shard != "cn" or not data.cn_cookies:
+        if not data.is_tencent or not data.cn_cookies:
             return
         db, fernet = self._ensure_cn_db()
         if db is None or fernet is None:
@@ -125,7 +125,7 @@ class SessionStore:
         token = str(uuid.uuid4())
         now = datetime.now(timezone.utc)
         data.created_at = now
-        ttl = CN_SESSION_TTL if data.shard == "cn" else ACCESS_TOKEN_TTL
+        ttl = CN_SESSION_TTL if data.is_tencent else ACCESS_TOKEN_TTL
         data.expires_at = now + ttl
         with self._lock:
             if len(self._sessions) >= 256:  # drop expired sessions so the table cannot grow forever
@@ -160,7 +160,7 @@ class SessionStore:
         with self._lock:
             if token in self._sessions:
                 self._sessions[token] = data
-            if data.shard == "cn":
+            if data.is_tencent:
                 self._persist_cn(token, data)
 
     def delete(self, token: str) -> None:

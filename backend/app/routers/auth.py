@@ -162,6 +162,20 @@ async def submit_token(body: TokenSubmitRequest, request: Request) -> LoginRespo
         return LoginResponse(status="error", error="Authentication failed unexpectedly")
 
 
+def _create_tencent_session(puuid: str, access_token: str, cookies: dict[str, str], nickname: str) -> str:
+    return store.create(
+        SessionData(
+            access_token=access_token,
+            entitlements_token="",
+            puuid=puuid,
+            shard="cn",
+            region="cn",
+            cn_cookies=cookies,
+            nickname=nickname or None,
+        )
+    )
+
+
 @router.post("/cn", response_model=LoginResponse)
 async def submit_cn_cookie(body: CNLoginRequest, request: Request) -> LoginResponse:
     """Authenticate a CN (掌上无畏契约) player using pasted cookies."""
@@ -169,16 +183,9 @@ async def submit_cn_cookie(body: CNLoginRequest, request: Request) -> LoginRespo
 
     try:
         result = await cn_store.authenticate_cn_cookies(body.cookie)
-        session_data = SessionData(
-            access_token=result.access_token,
-            entitlements_token="",
-            puuid=result.puuid,
-            shard="cn",
-            region="cn",
-            cn_cookies=result.cookies,
-            nickname=result.nickname or None,
+        session_token = _create_tencent_session(
+            result.puuid, result.access_token, result.cookies, result.nickname
         )
-        session_token = store.create(session_data)
         return LoginResponse(
             status="success",
             session_token=session_token,
@@ -243,16 +250,9 @@ async def poll_cn_qr(qr_id: str) -> CNQrPollResponse:
             status=result["status"],
             message=result.get("message"),
         )
-    session_data = SessionData(
-        access_token=result["access_token"],
-        entitlements_token="",
-        puuid=result["puuid"],
-        shard="cn",
-        region="cn",
-        cn_cookies=result["cookies"],
-        nickname=result["nickname"] or None,
+    session_token = _create_tencent_session(
+        result["puuid"], result["access_token"], result["cookies"], result["nickname"]
     )
-    session_token = store.create(session_data)
     return CNQrPollResponse(
         status="success",
         session_token=session_token,

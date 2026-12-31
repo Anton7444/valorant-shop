@@ -216,7 +216,7 @@ async def link_session(body: LinkSession, request: Request) -> dict:
     session = store.get_valid(body.session_token)
     if not session or session.account_sub:
         raise HTTPException(409, "Game sign-in expired. Sign in again.")
-    if session.shard != "cn":
+    if not session.is_tencent:
         raise HTTPException(400, "Temporary Riot sign-ins cannot be linked. Use Riot cookies instead.")
     cn = session.cn_cookies or {}
     seed = cn.get("userId") or cn.get("openid")

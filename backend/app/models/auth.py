@@ -17,3 +17,8 @@ class SessionData:
 
     link_id: str | None = None
     link_version: str | None = None
+
+    @property
+    def is_tencent(self) -> bool:
+        """China (Tencent) sign-in rather than an international Riot one."""
+        return self.shard == "cn"

@@ -1,3 +1,4 @@
+import { isTencentId } from '../utils/platform';
 import { useText } from '../context/useText';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -63,7 +64,7 @@ export default function ShopPage() {
     async function load() {
       const daily = api.getDailyStore();
       const night = api.getNightMarket().catch(() => null);
-      if (!puuid.startsWith('cn:')) void api.getWallet().then((balance) => {
+      if (!isTencentId(puuid)) void api.getWallet().then((balance) => {
         if (current()) setWallet(balance);
       }).catch(() => {});
       void api.getBundles().then((res) => {
@@ -126,7 +127,7 @@ export default function ShopPage() {
         ) : error ? (
           <div className="flex flex-col items-center gap-4 py-20">
             <p className="text-accent-red">{tr(error)}</p>
-            {puuid.startsWith('cn:') && (
+            {isTencentId(puuid) && (
               <button className="text-sm text-accent-teal underline" onClick={() => navigate(state.account ? '/settings' : '/?add=1')}>{tr('Scan again or switch accounts')}</button>
             )}
             <button

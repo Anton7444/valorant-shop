@@ -33,7 +33,6 @@ from app.models.profile import (
 from app.models.store import (
     AccessoryOffer,
     AccessoryStoreResponse,
-    BundleResponse,
     DailyStoreResponse,
     InventoryResponse,
     NightMarketOffer,
@@ -402,16 +401,8 @@ def _extract_sections(result: dict) -> list[dict]:
     return [s for s in sections if isinstance(s, dict)]
 
 
-def _extract_dailystore(result: dict) -> tuple[list[dict], int]:
-    for section in _extract_sections(result):
-        if section.get("key") == "dailystore":
-            items = section.get("list") or []
-            try:
-                end_ts = int(section.get("end_ts") or 0)
-            except (TypeError, ValueError):
-                end_ts = 0
-            return list(items), end_ts
-    return [], 0
+async def _post_user_store(client: httpx.AsyncClient) -> dict:
+    return await _api_post(client, "/go/mlol_store/agame/user_store", {"scene": "", **CN_COMMON_PARAMS})
 
 
 async def fetch_store_sections(
@@ -426,14 +417,7 @@ async def fetch_store_sections(
 
     current_cookies = dict(cookies)
     async with _build_client(current_cookies) as client:
-        result = await _api_post(
-            client,
-            "/go/mlol_store/agame/user_store",
-            {
-                "scene": "",
-                **CN_COMMON_PARAMS,
-            },
-        )
+        result = await _post_user_store(client)
         # If the ticket expired, refresh once and retry.
         if result.get("result") != 0 and current_cookies.get("ct"):
             new_ct, ok, _ = await _refresh_web_ticket(
@@ -442,14 +426,7 @@ async def fetch_store_sections(
             if ok:
                 await _refresh_third_token(client, current_cookies)
                 current_cookies = _export_cookies(client, current_cookies, new_ct)
-                result = await _api_post(
-                    client,
-                    "/go/mlol_store/agame/user_store",
-                    {
-                        "scene": "",
-                        **CN_COMMON_PARAMS,
-                    },
-                )
+                result = await _post_user_store(client)
         else:
             current_cookies = _export_cookies(client, current_cookies, current_cookies.get("ct", ""))
 
@@ -460,23 +437,6 @@ async def fetch_store_sections(
             oldest = next(iter(_store_cache))
             _store_cache.pop(oldest, None)
     return sections, current_cookies
-
-
-async def fetch_daily_store(cookies: dict[str, str]) -> tuple[list[dict], int, dict[str, str]]:
-    """Fetch raw CN daily store items, refreshing expired tickets once if needed.
-
-    Returns `(items, end_ts, updated_cookies)`.
-    """
-    sections, updated_cookies = await fetch_store_sections(cookies)
-    for section in sections:
-        if section.get("key") == "dailystore":
-            items = section.get("list") or []
-            try:
-                end_ts = int(section.get("end_ts") or 0)
-            except (TypeError, ValueError):
-                end_ts = 0
-            return list(items), end_ts, updated_cookies
-    return [], 0, updated_cookies
 
 
 def _parse_price(raw_price: object) -> int:
@@ -516,20 +476,12 @@ async def _ensure_zh_cn_index() -> dict[str, str]:
 def _candidate_uuids(item: dict) -> list[str]:
     """Collect any UUIDs embedded in a CN store item's ID or image URL fields."""
     found: list[str] = []
-    for key in ("goods_id", "item_id", "skin_id", "level_id", "asset_id", "uuid", "id", "chroma_id"):
+    keys = ("goods_id", "item_id", "skin_id", "level_id", "asset_id", "uuid", "id", "chroma_id", "goods_pic", "bg_image")
+    for key in keys:
         val = item.get(key)
         if isinstance(val, str):
-            for match in _UUID_RE.findall(val):
-                lower = match.lower()
-                if lower not in found:
-                    found.append(lower)
-    for key in ("goods_pic", "bg_image"):
-        val = item.get(key)
-        if isinstance(val, str):
-            for match in _UUID_RE.findall(val):
-                lower = match.lower()
-                if lower not in found:
-                    found.append(lower)
+            found += [match.lower() for match in _UUID_RE.findall(val)]
+    found = list(dict.fromkeys(found))
     return found
 
 
@@ -943,11 +895,6 @@ async def get_cn_profile(cookies: dict[str, str], puuid: str) -> ProfileResponse
         has_more_matches=history.has_more,
         unavailable=unavailable,
     )
-
-
-def get_public_bundle_fallback() -> BundleResponse:
-    """Reuse the last known featured bundle for CN accounts when no CN bundle section exists."""
-    return storefront.get_public_bundle()
 
 
 async def get_showcase(cookies: dict[str, str]) -> InventoryResponse:

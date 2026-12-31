@@ -1,3 +1,5 @@
+import GameAvatar from './GameAvatar';
+import { isTencentId } from '../utils/platform';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useNavigate } from 'react-router-dom';
@@ -16,18 +18,6 @@ function Avatar({ picture, initial }: { picture?: string | null; initial: string
   ) : (
     <span aria-hidden="true" className="grid size-8 shrink-0 place-items-center rounded-full border border-white/10 bg-bg-card text-sm font-semibold text-text-primary">
       {initial}
-    </span>
-  );
-}
-
-function GameAvatar({ picture, provider }: { picture?: string | null; provider: 'riot' | 'tencent' }) {
-  const [failed, setFailed] = useState(false);
-  return picture && !failed ? (
-    <img src={picture} alt="" referrerPolicy="no-referrer" onError={() => setFailed(true)}
-      className="size-8 shrink-0 rounded-full object-cover" />
-  ) : (
-    <span aria-hidden="true" className={`grid size-8 shrink-0 place-items-center rounded-lg font-display ${provider === 'tencent' ? 'bg-sky-400/15 text-sky-300' : 'bg-accent-red/15 text-rose-300'}`}>
-      {provider === 'tencent' ? 'T' : 'R'}
     </span>
   );
 }
@@ -80,7 +70,7 @@ export default function AccountSwitcher({ onLogout }: { onLogout: () => void }) 
   const selected = google?.links.find((game) => game.id === google.active_id);
   const label = google?.name || google?.email || active?.label || t.switch;
   const picture = google?.picture ?? active?.picture;
-  const isTencent = state.puuid?.startsWith('cn:');
+  const isTencent = isTencentId(state.puuid);
   const initial = google ? 'G' : isTencent ? 'T' : 'R';
 
   function show(button: HTMLButtonElement) {
