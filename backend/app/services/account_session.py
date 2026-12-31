@@ -162,7 +162,11 @@ async def keepalive_loop() -> None:
         for sub, link_id in accounts.renewable_links():
             try:
                 session = await session_for(sub, link_id, force=True)
-                if not session.is_tencent:
+                if session.is_tencent:
+                    from app.services.platforms import tencent  # imports this module's neighbours
+
+                    await tencent.warm(session)
+                else:
                     await profile.index_in_background(session)
             except Exception as exc:  # noqa: BLE001 - isolate failures between accounts
                 logger.debug("Login maintenance skipped (%s)", type(exc).__name__)

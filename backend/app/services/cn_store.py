@@ -20,6 +20,7 @@ import json
 import logging
 import re
 import time
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from urllib.parse import urlsplit
 
@@ -81,10 +82,11 @@ CN_QUALITY_MAP: dict[str, tuple[str, str]] = {
     "yellow": ("Ultra", "fad663"),
 }
 
-# Short-lived per-player cache for raw `user_store` sections so /daily,
-# /accessories, /nightmarket, and /bundle share one upstream request.
-_STORE_CACHE_TTL = 60.0
-_store_cache: dict[str, tuple[float, list[dict]]] = {}
+# Per-player raw `user_store` sections, shared by /daily, /accessories and /nightmarket and kept
+# until the daily store rotates: (fetched, expires, sections).
+_STORE_CACHE_TTL = 60.0  # when Tencent doesn't say when the store rotates
+_RELATIVE_TIMES = ("remaining_seconds", "left_time", "duration_remaining_secs", "remain_time")
+_store_cache: dict[str, tuple[float, float, list[dict]]] = {}
 
 # Lazily loaded Simplified Chinese skin name -> parent skin UUID map.
 _zh_cn_lock = asyncio.Lock()
@@ -110,11 +112,13 @@ _POOL = _SharedTransport(limits=httpx.Limits(max_keepalive_connections=20, keepa
 
 
 class _TtlCache:
-    """A few recent upstream answers, each kept for `ttl` seconds."""
+    """Recent upstream answers. Fresh for `ttl` seconds; for `stale` seconds after that the old answer
+    can still be shown at once while a new one is fetched behind it."""
 
-    def __init__(self, ttl: float, size: int = 256) -> None:
-        self.ttl, self.size = ttl, size
+    def __init__(self, ttl: float, size: int = 256, stale: float = 0) -> None:
+        self.ttl, self.size, self.stale = ttl, size, stale
         self._items: dict[tuple, tuple[float, object]] = {}
+        self._pending: dict[tuple, asyncio.Task] = {}
 
     def get(self, key: tuple) -> object | None:
         found = self._items.get(key)
@@ -126,20 +130,40 @@ class _TtlCache:
             self._items.pop(next(iter(self._items)))
         self._items[key] = (time.monotonic() + self.ttl, value)
 
+    def old(self, key: tuple) -> object | None:
+        found = self._items.get(key)
+        return found[1] if found and time.monotonic() < found[0] + self.stale else None
+
+    def refresh(self, key: tuple, fetch: Callable[[], Awaitable[object]]) -> None:
+        """Run `fetch` in the background (once at a time per key); it stores its own result."""
+        if key in self._pending:
+            return
+
+        async def run() -> None:
+            try:
+                await fetch()
+            except Exception as exc:  # noqa: BLE001 - the old answer stays; the next visit asks again
+                logger.debug("Background refresh failed (%s)", type(exc).__name__)
+            finally:
+                self._pending.pop(key, None)
+
+        self._pending[key] = asyncio.create_task(run())
+
     def clear(self) -> None:
         self._items.clear()
 
 
-_role_cache = _TtlCache(300)  # which characters the player has; asked for before almost everything
+_role_cache = _TtlCache(300, stale=3600)  # which characters the player has; asked for before almost everything
 _history_cache = _TtlCache(60)  # a page of recent matches, also needed to open a scoreboard
 _board_cache = _TtlCache(3600, 512)  # a finished match never changes
-_bundle_cache = _TtlCache(600)
-_asset_cache = _TtlCache(180)  # what the player owns; Tencent can take seconds to answer
+_bundle_cache = _TtlCache(600, stale=12 * 3600)
+_asset_cache = _TtlCache(180, stale=12 * 3600)  # what the player owns; Tencent can take seconds to answer
 
 
 def clear_caches() -> None:
     for cache in (_role_cache, _history_cache, _board_cache, _bundle_cache, _asset_cache):
         cache.clear()
+    _store_cache.clear()
 
 
 def _who(client: httpx.AsyncClient) -> str:
@@ -147,6 +171,12 @@ def _who(client: httpx.AsyncClient) -> str:
     (a pasted cookie can name any id)."""
     jar = sorted((c.name, c.value or "") for c in client.cookies.jar)
     return hashlib.sha256(repr(jar).encode()).hexdigest()
+
+
+def _again(client: httpx.AsyncClient) -> Callable[[], httpx.AsyncClient]:
+    """A way to open the same signed-in client later, after this one has been closed."""
+    cookies = {c.name: c.value or "" for c in client.cookies.jar}
+    return lambda: _build_client(cookies)
 
 
 class CNAuthError(Exception):
@@ -415,10 +445,22 @@ def _game_role(data: dict, game: str) -> dict:
 
 
 async def _fetch_main_role(client: httpx.AsyncClient, game: str = "pc") -> dict:
-    who = _who(client)
-    cached = _role_cache.get((who,))
-    if cached is not None:
-        return {**_game_role(cached, game), "social_avatar": _social_avatar(cached.get("list"))}
+    key = (_who(client),)
+    data = _role_cache.get(key)
+    if data is None and (data := _role_cache.old(key)) is not None:
+        reopen = _again(client)
+
+        async def fetch() -> None:
+            async with reopen() as later:
+                await _load_roles(later, key)
+
+        _role_cache.refresh(key, fetch)
+    if data is None:
+        data = await _load_roles(client, key)
+    return {**_game_role(data, game), "social_avatar": _social_avatar(data.get("list"))}
+
+
+async def _load_roles(client: httpx.AsyncClient, key: tuple) -> dict:
     try:
         result = await _api_post(
             client,
@@ -433,9 +475,9 @@ async def _fetch_main_role(client: httpx.AsyncClient, game: str = "pc") -> dict:
     data = result.get("data")
     if result.get("result") not in (0, "0") or not isinstance(data, dict):
         raise CNRoleError(CNRoleError.UNAVAILABLE)
-    role = {**_game_role(data, game), "social_avatar": _social_avatar(data.get("list"))}
-    _role_cache.put((who,), data)
-    return role
+    if data.get("list"):  # an empty answer is asked again next time
+        _role_cache.put(key, data)
+    return data
 
 
 def _social_avatar(roles: object) -> str | None:
@@ -522,6 +564,25 @@ def _extract_sections(result: dict) -> list[dict]:
     return [s for s in sections if isinstance(s, dict)]
 
 
+def _aged(sections: list[dict], age: float) -> list[dict]:
+    """Countdowns given as "seconds left" have to lose the time the answer spent in the cache."""
+    result = []
+    for section in sections:
+        changed = {}
+        for key in _RELATIVE_TIMES:
+            try:
+                changed[key] = max(0, int(float(section[key]) - age))
+            except (KeyError, TypeError, ValueError):
+                pass
+        result.append({**section, **changed} if changed else section)
+    return result
+
+
+async def warm_names() -> None:
+    """Load the Chinese skin-name index ahead of the first visitor."""
+    await _ensure_zh_cn_index()
+
+
 async def _post_user_store(client: httpx.AsyncClient) -> dict:
     return await _api_post(client, "/go/mlol_store/agame/user_store", {"scene": "", **CN_COMMON_PARAMS})
 
@@ -533,8 +594,8 @@ async def fetch_store_sections(
     now = time.monotonic()
     if cache_key:
         cached = _store_cache.get(cache_key)
-        if cached and now < cached[0]:
-            return cached[1], dict(cookies)
+        if cached and now < cached[1]:
+            return _aged(cached[2], now - cached[0]), dict(cookies)
 
     current_cookies = dict(cookies)
     async with _build_client(current_cookies) as client:
@@ -553,7 +614,10 @@ async def fetch_store_sections(
 
     sections = _extract_sections(result)
     if cache_key and sections:
-        _store_cache[cache_key] = (now + _STORE_CACHE_TTL, sections)
+        daily = next((s for s in sections if s.get("key") == "dailystore"), {})
+        left = remaining_seconds(daily)
+        ttl = min(left - 1, 86400) if daily.get("list") and left > 1 else _STORE_CACHE_TTL
+        _store_cache[cache_key] = (now, now + ttl, sections)
         if len(_store_cache) > 256:
             oldest = next(iter(_store_cache))
             _store_cache.pop(oldest, None)
@@ -1082,12 +1146,25 @@ async def _asset_call(client: httpx.AsyncClient, game: str, path: str, scene: st
     key = (_who(client), path, scene)
     if (cached := _asset_cache.get(key)) is not None:
         return cached
-    result = await _api_post(client, path, {"scene": scene}, _ZONES[game][1])
-    if result.get("result") not in (0, "0"):
-        raise CNStoreError("Player data unavailable")
-    data = result.get("data")
-    _asset_cache.put(key, data)
-    return data
+
+    async def load(using: httpx.AsyncClient) -> object:
+        result = await _api_post(using, path, {"scene": scene}, _ZONES[game][1])
+        if result.get("result") not in (0, "0"):
+            raise CNStoreError("Player data unavailable")
+        data = result.get("data")
+        _asset_cache.put(key, data)
+        return data
+
+    if (old := _asset_cache.old(key)) is not None:
+        reopen = _again(client)
+
+        async def fetch() -> None:
+            async with reopen() as later:
+                await load(later)
+
+        _asset_cache.refresh(key, fetch)
+        return old
+    return await load(client)
 
 
 async def _scene(client: httpx.AsyncClient, game: str) -> str:
@@ -1171,11 +1248,19 @@ async def get_inventory(cookies: dict[str, str], game: str = "pc") -> InventoryR
 
 async def get_bundle_store(cookies: dict[str, str], game: str = "pc") -> CnBundleStoreResponse:
     """Every bundle in the game's shop, with its price."""
-    zone, params = _ZONES[game]
     async with _build_client(cookies) as client:
         key = (_who(client), game)
-        if (cached := _bundle_cache.get(key)) is not None:
-            return cached
+    if (cached := _bundle_cache.get(key)) is not None:
+        return cached
+    if (old := _bundle_cache.old(key)) is not None:
+        _bundle_cache.refresh(key, lambda: _load_bundle_store(cookies, game, key))
+        return old
+    return await _load_bundle_store(cookies, game, key)
+
+
+async def _load_bundle_store(cookies: dict[str, str], game: str, key: tuple) -> CnBundleStoreResponse:
+    zone, params = _ZONES[game]
+    async with _build_client(cookies) as client:
         scene = await _scene(client, game)
         result = await _api_post(client, f"/go/mlol_store/{zone}/get_package_list", {"scene": scene}, params)
     data = result.get("data")
