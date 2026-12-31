@@ -201,6 +201,7 @@ async def run():
             items = (await client.get("/store/inventory", headers=first)).json()
             assert [s["name"] for s in items["skins"]] == ["Demo"] and items["weapons"] == ["Classic"]
             broken.append(True)
+            cn_store.clear_caches()  # otherwise the list just read is served again
             assert (await client.get("/store/inventory", headers=first)).status_code == 502
 
         assert (await change("unlink", cn2["id"])).is_success
