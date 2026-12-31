@@ -323,7 +323,8 @@ async def _sweep_expired() -> None:
 def qq_app_link(png: bytes) -> str | None:
     """A link that opens this login QR inside the QQ app, for players whose only screen is the phone.
 
-    The QR holds a txz.qq.com address; QQ's "forward/url" scheme opens an address in the app.
+    The QR holds a txz.qq.com address. It goes to QQ's one-tap login scheme: opening the address as an
+    ordinary page in QQ only lands on the QQ download site, because it must arrive as a sign-in request.
     None if the picture can't be read, so the QR alone still works.
     """
     try:
@@ -337,8 +338,7 @@ def qq_app_link(png: bytes) -> str | None:
     url = found[0].text if found else ""
     if urllib.parse.urlsplit(url).hostname != "txz.qq.com":
         return None
-    encoded = urllib.parse.quote(base64.b64encode(url.encode()).decode())
-    return f"mqqapi://forward/url?version=1&src_type=web&url_prefix={encoded}"
+    return f"wtloginmqq://ptlogin/qlogin?qrcode={urllib.parse.quote(url, safe='')}"
 
 
 async def _start_qq_qr() -> dict:
