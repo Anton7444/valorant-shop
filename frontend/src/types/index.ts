@@ -105,7 +105,16 @@ export interface CatalogResponse {
   weapons: string[];
 }
 
+/** What a Tencent mobile player has on display besides skins. */
+export interface Showcase {
+  card_image: string | null;
+  title: string | null;
+  collection: string | null;
+  items: { type: string; name: string; icon: string }[];
+}
+
 export interface InventoryResponse {
+  showcase?: Showcase | null;
   skins: OwnedSkin[];
   weapons?: string[];
   value_vp?: number | null;
@@ -194,10 +203,14 @@ export interface CNPlayer {
   first_kills: number | null;
   plants: number | null;
   defuses: number | null;
+  adr?: number | null;
 }
 
 export interface MatchSummary {
   cn_page?: number | null;
+  /** Tencent mobile matches only. */
+  cn_game?: 'mobile' | null;
+  rank_icon?: string | null;
   acs?: number | null;
   match_id: string;
   map_uuid: string | null;

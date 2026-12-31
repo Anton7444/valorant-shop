@@ -108,7 +108,7 @@ class RiotPlatform(Platform):
     async def wallet(self, session: SessionData) -> Wallet:
         return await _riot(store_cache.wallet(session))
 
-    async def inventory(self, session: SessionData) -> InventoryResponse:
+    async def inventory(self, session: SessionData, game: str) -> InventoryResponse:
         login = (session.access_token, session.entitlements_token)
         owned_ids = await _riot(storefront.fetch_owned_skin_level_ids(*login, session.puuid, session.shard))
         prices = await storefront.fetch_price_index(*login, session.shard)
@@ -122,7 +122,7 @@ class RiotPlatform(Platform):
                 pass
         return await storefront.get_inventory(owned_ids, prices, variants)
 
-    async def profile(self, session: SessionData) -> ProfileResponse:
+    async def profile(self, session: SessionData, game: str) -> ProfileResponse:
         return await _riot(profile.get_profile(session))
 
     async def identity(self, session: SessionData) -> IdentityResponse:
@@ -132,10 +132,10 @@ class RiotPlatform(Platform):
         name_linked_account(session, label, identity.card_icon or "")
         return identity
 
-    async def matches(self, session: SessionData, start: int) -> MatchesResponse:
+    async def matches(self, session: SessionData, start: int, game: str) -> MatchesResponse:
         return await _riot(profile.get_matches(session, start))
 
-    async def scoreboard(self, session: SessionData, battle: str, page: int) -> list[CNPlayer]:
+    async def scoreboard(self, session: SessionData, battle: str, page: int, game: str) -> list[CNPlayer]:
         # Riot's match list already carries every player, so there is nothing to load later.
         raise HTTPException(404, "Scoreboard unavailable")
 

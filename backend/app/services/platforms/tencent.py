@@ -94,13 +94,13 @@ class TencentPlatform(Platform):
     async def wallet(self, session: SessionData) -> Wallet:
         raise HTTPException(404, "Tencent did not provide wallet balances.")
 
-    async def inventory(self, session: SessionData) -> InventoryResponse:
+    async def inventory(self, session: SessionData, game: str) -> InventoryResponse:
         async with _errors("Could not load the PC skin showcase. Try again."):
-            return await cn_store.get_showcase(session.cn_cookies or {})
+            return await cn_store.get_showcase(session.cn_cookies or {}, game)
 
-    async def profile(self, session: SessionData) -> ProfileResponse:
+    async def profile(self, session: SessionData, game: str) -> ProfileResponse:
         async with _errors():
-            return await cn_store.get_cn_profile(session.cn_cookies or {}, session.puuid)
+            return await cn_store.get_cn_profile(session.cn_cookies or {}, session.puuid, game)
 
     async def identity(self, session: SessionData) -> IdentityResponse:
         identity = await cn_store.get_cn_identity(session.cn_cookies or {})
@@ -109,13 +109,15 @@ class TencentPlatform(Platform):
         name_linked_account(session, picture=identity.card_icon or "")
         return identity
 
-    async def matches(self, session: SessionData, start: int) -> MatchesResponse:
+    async def matches(self, session: SessionData, start: int, game: str) -> MatchesResponse:
         async with _errors("Could not load PC match history. Try again."):
-            return await cn_store.get_cn_matches(session.cn_cookies or {}, page_no=start // 20 + 1, page_size=20)
+            return await cn_store.get_cn_matches(
+                session.cn_cookies or {}, page_no=start // 20 + 1, page_size=20, game=game
+            )
 
-    async def scoreboard(self, session: SessionData, battle: str, page: int) -> list[CNPlayer]:
+    async def scoreboard(self, session: SessionData, battle: str, page: int, game: str) -> list[CNPlayer]:
         try:
-            return await cn_store.get_cn_scoreboard(session.cn_cookies or {}, battle, page)
+            return await cn_store.get_cn_scoreboard(session.cn_cookies or {}, battle, page, game)
         except _FAILURES as exc:
             raise HTTPException(502, "Scoreboard unavailable") from exc
 

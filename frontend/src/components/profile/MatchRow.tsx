@@ -2,6 +2,7 @@ import AgentPortrait from '../../components/AgentPortrait';
 import { tencentBoard, type ScoreRow } from '../../utils/scoreboard';
 import { matchAgent, matchMap } from '../../utils/matchAssets';
 import { useText, type Translate } from '../../context/useText';
+import { normalizeQueue } from '../../context/translate';
 import { useEffect, useState } from 'react';
 import * as api from '../../api/client';
 import type { CNPlayer, MatchSummary, TeamSummary } from '../../types';
@@ -186,10 +187,10 @@ function Scoreboard({ match }: { match: { players: ScoreRow[]; teams: TeamSummar
 
 /* Rank change of a ranked match: the rank badge in a ring that fills to the rating after the match,
    a green up / red down arrow on top and the points gained or lost. */
-function RankChange({ rr, rank, after, compact = false }: { rr: number; rank?: string | null; after?: number | null; compact?: boolean }) {
+function RankChange({ rr, rank, after, image, compact = false }: { rr: number; rank?: string | null; after?: number | null; image?: string | null; compact?: boolean }) {
   const tr = useText();
   const icons = useRankIcons();
-  const icon = rank ? icons[rank.toLowerCase()] : undefined;
+  const icon = image || (rank ? icons[rank.toLowerCase()] : undefined);
   const color = rr > 0 ? '#34d399' : rr < 0 ? '#fb7185' : '#cbd5e1';
   const radius = 19;
   const circumference = 2 * Math.PI * radius;
@@ -221,17 +222,17 @@ function MatchBoard({ match, onLoaded }: { match: MatchSummary; onLoaded: (id: s
   const tr = useText();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
-  const { cn_page, match_id } = match;
+  const { cn_page, match_id, cn_game } = match;
   useEffect(() => {
     if (!cn_page) return;
     let active = true;
-    api.getScoreboard(match_id, cn_page).then((rows) => {
+    api.getScoreboard(match_id, cn_page, cn_game ?? 'pc').then((rows) => {
       if (!active) return;
       if (rows.length) onLoaded(match_id, rows);
       else setFailed(true);
     }).catch(() => { if (active) setFailed(true); });
     return () => { active = false; };
-  }, [cn_page, match_id, attempt, onLoaded]);
+  }, [cn_page, match_id, cn_game, attempt, onLoaded]);
   return failed ? (
     <button type="button" className="w-full py-3 text-xs text-accent-teal" onClick={() => { setFailed(false); setAttempt((n) => n + 1); }}>
       {tr('Retry scoreboard')}
@@ -260,7 +261,7 @@ export default function MatchRow({ match, index, board, onLoaded }: {
   const agent = hero?.names[tr.locale] ?? localizedName(match.agent_uuid ?? '', match.agent_name, localizedNames);
   const mapName = map?.names[tr.locale] ?? localizedName(match.map_uuid ?? '', match.map_name, localizedNames);
   const title = [mapName, agent].filter((s) => s && !/^(unknown|未知)$/i.test(s)).join(' · ');
-  const rr = match.queue.toLowerCase() === 'competitive' ? match.rr_change : null;
+  const rr = normalizeQueue(match.queue).toLowerCase() === 'competitive' ? match.rr_change : null;
   const mapId = map?.uuid ?? match.map_uuid;
   const mapArt = mapId ? `https://media.valorant-api.com/maps/${mapId}/splash.png` : null;
   const expandable = cn || match.players.length > 0;
@@ -328,7 +329,7 @@ export default function MatchRow({ match, index, board, onLoaded }: {
             <div>{match.started_at > 0 && new Date(match.started_at).toLocaleString(tr.locale, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}</div>
             {minutes > 0 && <div>{minutes} {tr('min')}</div>}
           </div>
-          {rr != null && <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} />}
+          {rr != null && <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} image={match.rank_icon} />}
         </div>
         <div className="hidden w-[8.5rem] shrink-0 items-center justify-between text-center md:flex">
           {me && !noRounds &&
@@ -351,7 +352,7 @@ export default function MatchRow({ match, index, board, onLoaded }: {
           {/* Phones have no room for the rank change in its own column, so it sits under the stats */}
           {rr != null && (
             <div className="mt-1 flex justify-end sm:hidden">
-              <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} compact />
+              <RankChange rr={rr} rank={match.rank_after} after={match.rr_after} image={match.rank_icon} compact />
             </div>
           )}
         </div>

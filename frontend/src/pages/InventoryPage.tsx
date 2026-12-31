@@ -4,7 +4,10 @@ import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../hooks/useAuth';
 import * as api from '../api/client';
-import type { InventoryResponse, OwnedSkin } from '../types';
+import type { InventoryResponse, OwnedSkin, Showcase } from '../types';
+import GameToggle from '../components/GameToggle';
+import MobileShowcase from '../components/MobileShowcase';
+import { useTencentGame, type TencentGame } from '../utils/tencentGame';
 import { useLanguage } from '../context/useLanguage';
 import AppHeader from '../components/AppHeader';
 import SearchInput from '../components/SearchInput';
@@ -15,6 +18,14 @@ import SkinCollectionCard from '../components/SkinCollectionCard';
 import CurrencyIcon from '../components/CurrencyIcon';
 
 export default function InventoryPage() {
+  const [game, setGame] = useTencentGame();
+  const { state } = useAuth();
+  const cn = isTencentId(state.puuid);
+  // Keyed by game, so switching starts the page over with that game's data.
+  return <Inventory key={cn ? game : 'pc'} game={cn ? game : 'pc'} onGame={setGame} />;
+}
+
+function Inventory({ game, onGame }: { game: TencentGame; onGame: (game: TencentGame) => void }) {
   const tr = useText();
   const { state, dispatch } = useAuth();
   const cn = isTencentId(state.puuid);
@@ -26,6 +37,7 @@ export default function InventoryPage() {
   const [weapons, setWeapons] = useState<string[]>([]);
   const [totals, setTotals] = useState<Pick<InventoryResponse, 'value_vp' | 'rp_used' | 'estimated_count' | 'unpriced_count'> | null>(null);
   const [query, setQuery] = useState('');
+  const [showcase, setShowcase] = useState<Showcase | null>(null);
   const [weaponFilter, setWeaponFilter] = useState<Set<string>>(new Set());
   const [tierFilter, setTierFilter] = useState<Set<string>>(new Set());
 
@@ -39,10 +51,11 @@ export default function InventoryPage() {
   useEffect(() => {
     let current = true;
     api
-      .getInventory()
+      .getInventory(game)
       .then((res) => {
         if (!current) return;
         setSkins(res.skins);
+        setShowcase(res.showcase ?? null);
         setWeapons(res.weapons ?? []);
         setTotals({ value_vp: res.value_vp, rp_used: res.rp_used, estimated_count: res.estimated_count, unpriced_count: res.unpriced_count });
       })
@@ -58,7 +71,7 @@ export default function InventoryPage() {
       })
       .finally(() => { if (current) setLoading(false); });
     return () => { current = false; };
-  }, [attempt, dispatch, navigate]);
+  }, [attempt, dispatch, navigate, game]);
 
   const sorted = useMemo(() => sortSkins(skins), [skins]);
   const tiers = useMemo(() => tiersOf(sorted), [sorted]);
@@ -73,6 +86,12 @@ export default function InventoryPage() {
       <AppHeader />
 
       <main id="main" className="mx-auto max-w-6xl px-4 py-10">
+        {cn && (
+          <div className="mb-6">
+            <GameToggle game={game} onChange={onGame} />
+          </div>
+        )}
+        {showcase && <MobileShowcase showcase={showcase} />}
         <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
           <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">
             {cn ? tr('Skins') : tr('My skins')} {!loading && !error && <span className="text-text-secondary">({skins.length})</span>}

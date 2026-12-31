@@ -19,7 +19,7 @@ export function tencentBoard(match: MatchSummary, rows: CNPlayer[]) {
       level: null, rank: p.rank, score: null, acs: p.acs, kills, deaths, assists: p.assists,
       plus_minus: kills != null && deaths != null ? kills - deaths : null,
       kd: kills != null && deaths != null ? kills / Math.max(deaths, 1) : null,
-      dda: null, adr: null, hs_pct: p.hs_pct, first_kills: p.first_kills,
+      dda: null, adr: p.adr ?? null, hs_pct: p.hs_pct, first_kills: p.first_kills,
       first_deaths: null, plants: p.plants, defuses: p.defuses,
     };
   });

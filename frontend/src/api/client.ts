@@ -304,16 +304,16 @@ export function getWallet(): Promise<Wallet> {
   return request('/api/store/wallet');
 }
 
-export function getInventory(): Promise<InventoryResponse> {
-  return request('/api/store/inventory');
+export function getInventory(game = 'pc'): Promise<InventoryResponse> {
+  return request(`/api/store/inventory?game=${game}`);
 }
 
 export function getCatalog(): Promise<CatalogResponse> {
   return request('/api/store/catalog');
 }
 
-export function getProfile(): Promise<ProfileResponse> {
-  return request('/api/profile');
+export function getProfile(game = 'pc'): Promise<ProfileResponse> {
+  return request(`/api/profile?game=${game}`);
 }
 
 export interface IdentityResponse {
@@ -330,12 +330,12 @@ export function getBattlePass(): Promise<BattlePassResponse> {
   return request('/api/profile/battlepass');
 }
 
-export function getScoreboard(battle: string, page: number): Promise<CNPlayer[]> {
-  return request(`/api/profile/matches/scoreboard?battle=${encodeURIComponent(battle)}&page=${page}`);
+export function getScoreboard(battle: string, page: number, game = 'pc'): Promise<CNPlayer[]> {
+  return request(`/api/profile/matches/scoreboard?battle=${encodeURIComponent(battle)}&page=${page}&game=${game}`);
 }
 
-export function getMatches(start: number): Promise<MatchesResponse> {
-  return request(`/api/profile/matches?start=${start}`);
+export function getMatches(start: number, game = 'pc'): Promise<MatchesResponse> {
+  return request(`/api/profile/matches?start=${start}&game=${game}`);
 }
 
 export function getAdminPrices(params: { kind: 'knife' | 'other'; q: string; only: string; offset: number }): Promise<{ total: number; skins: AdminPriceRow[] }> {
