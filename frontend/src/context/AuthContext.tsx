@@ -1,3 +1,4 @@
+import { isTencentId } from '../utils/platform';
 import {
   createContext,
   useContext,
@@ -152,16 +153,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         detail: account.email, picture: account.picture ?? undefined,
       });
     } else if (puuid) {
-      const isCn = puuid.startsWith('cn:');
+      const isCn = isTencentId(puuid);
       const fallbackLabel = isCn ? 'Valorant (CN)' : `Riot ${puuid.slice(0, 8)}`;
       saveAccount({
         token, kind: 'riot', key: `r:${puuid}`,
         label: known && known.label !== fallbackLabel && !known.label.startsWith('Riot ') ? known.label : fallbackLabel,
-        detail: known?.detail && !known.detail.startsWith('cn:') ? known.detail : (isCn ? 'Valorant (CN)' : puuid.slice(0, 8)),
+        detail: known?.detail && !isTencentId(known.detail) ? known.detail : (isCn ? 'Valorant (CN)' : puuid.slice(0, 8)),
         picture: known?.picture,
       });
     }
-    const isCn = Boolean(puuid?.startsWith('cn:'));
+    const isCn = isTencentId(puuid);
     const named = !account && !isCn && known && (known.detail.includes('#') || (known.kind === 'riot' && !known.label.startsWith('Riot ')));
     if (named || (account && account.riot.state !== 'linked')) return;
     let disposed = false;

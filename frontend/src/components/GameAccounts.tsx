@@ -1,3 +1,4 @@
+import GameAvatar from './GameAvatar';
 import { useText } from '../context/useText';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -67,13 +68,7 @@ export default function GameAccounts({ account }: { account: AccountInfo }) {
           <div key={game.id} className={`rounded-md border bg-bg-primary/60 p-3 ${active ? 'border-accent-teal/50' : 'border-border'}`}>
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex min-w-0 flex-1 basis-36 items-center gap-3">
-                {game.picture ? (
-                  <img src={game.picture} alt="" referrerPolicy="no-referrer" className="size-9 shrink-0 rounded-full object-cover" />
-                ) : (
-                  <span aria-hidden="true" className={`grid size-9 shrink-0 place-items-center rounded-lg font-display ${game.provider === 'tencent' ? 'bg-sky-400/15 text-sky-300' : 'bg-accent-red/15 text-rose-300'}`}>
-                    {game.provider === 'tencent' ? 'T' : 'R'}
-                  </span>
-                )}
+                <GameAvatar key={game.picture} picture={game.picture} provider={game.provider} className="size-9" />
                 <div className="min-w-0 flex-1">
                   <div className="truncate font-semibold text-text-primary" title={gameName(game)}>{gameName(game)}</div>
                   <div className="mt-1 text-xs">{tr(gameRegion(game))}

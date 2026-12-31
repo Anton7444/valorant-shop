@@ -1,3 +1,4 @@
+import { isTencentId } from '../utils/platform';
 import { useText } from '../context/useText';
 import { useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -16,7 +17,7 @@ import CurrencyIcon from '../components/CurrencyIcon';
 export default function InventoryPage() {
   const tr = useText();
   const { state, dispatch } = useAuth();
-  const cn = state.puuid?.startsWith('cn:');
+  const cn = isTencentId(state.puuid);
   const navigate = useNavigate();
   const { localizedNames, language } = useLanguage();
   const [skins, setSkins] = useState<OwnedSkin[]>([]);
