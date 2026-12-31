@@ -20,6 +20,7 @@ import logging
 import re
 import time
 from dataclasses import dataclass
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -325,7 +326,18 @@ async def _fetch_main_role(client: httpx.AsyncClient) -> dict:
     data = result.get("data")
     if result.get("result") not in (0, "0") or not isinstance(data, dict):
         raise CNRoleError(CNRoleError.UNAVAILABLE)
-    return _pc_role(data)
+    return {**_pc_role(data), "social_avatar": _social_avatar(data.get("list"))}
+
+
+def _social_avatar(roles: object) -> str | None:
+    """The player's QQ / WeChat picture. Tencent puts it on whichever role shows it (usually the mobile
+    game's), as a qlogo.cn link; the other roles' icons are in-game art."""
+    for role in roles if isinstance(roles, list) else []:
+        url = str(role.get("icon_url") or "").strip() if isinstance(role, dict) else ""
+        parts = urlsplit(url)
+        if parts.scheme in ("http", "https") and (parts.hostname or "").endswith(".qlogo.cn"):
+            return url.replace("http://", "https://", 1)
+    return None
 
 
 async def _fetch_bind_nickname(client: httpx.AsyncClient) -> str:
@@ -657,25 +669,10 @@ async def get_cn_identity(cookies: dict[str, str]) -> IdentityResponse:
         except CNRoleError:
             return IdentityResponse()
     name, tag = _split_role_name(_pick_role_name(role))
-    icon = role.get("avatar_url") or role.get("card_icon")
+    # The account's own picture first, else the PC player card.
+    icon = role.get("social_avatar") or role.get("icon_url") or role.get("avatar_url") or role.get("card_icon")
     return IdentityResponse(game_name=name or None, tag_line=tag or None,
                             card_icon=icon.strip() if isinstance(icon, str) else None)
-
-
-async def fetch_wechat_picture(cookies: dict[str, str]) -> str | None:
-    """The WeChat profile picture, for accounts that signed in with WeChat. None if WeChat won't say."""
-    if cookies.get("acctype") != "wx" or not cookies.get("openid") or not cookies.get("access_token"):
-        return None
-    try:
-        async with httpx.AsyncClient(timeout=10.0) as client:
-            resp = await client.get(
-                "https://api.weixin.qq.com/sns/userinfo",
-                params={"access_token": cookies["access_token"], "openid": cookies["openid"]},
-            )
-            url = str(resp.json().get("headimgurl") or "")
-    except (httpx.HTTPError, ValueError, AttributeError):
-        return None
-    return url.replace("http://", "https://", 1) if url.startswith(("http://", "https://")) else None
 
 
 def _stat(value: object) -> int | None:
