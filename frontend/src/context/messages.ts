@@ -99,6 +99,8 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "PC": ["電腦版", "端游"],
   "Mobile": ["手遊", "手游"],
   "团队激战": ["團隊激戰", "团队激战"],
+  "Open Riot login": ["前往 Riot 登入", "前往 Riot 登录"],
+  "Tick \"Stay signed in\". A \"can't connect\" page after logging in is normal; then export the cookies.": ["請勾選「保持登入」。登入後出現「無法連線」頁面是正常的，接著匯出 Cookie。", "请勾选“保持登录”。登录后出现“无法连接”页面是正常的，接着导出 Cookie。"],
   "On display": ["展示櫃", "展示柜"],
   "No VALORANT Mobile role is linked in the companion app.": ["掌上無畏契約沒有綁定手遊角色。", "掌上无畏契约没有绑定手游角色。"],
   "No VALORANT PC role is linked in the companion app.": ["掌瓦未傳回電腦版角色。請在掌瓦切換至《無畏契約》電腦版並綁定角色，再回來重試。", "掌瓦未返回端游角色。请在掌瓦切换至《无畏契约》端游并绑定角色，然后重试。"],
