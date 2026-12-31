@@ -71,6 +71,12 @@ def _save_cookies(session: SessionData, token: str) -> None:
         store.update(token, session)
 
 
+async def warm(session: SessionData) -> None:
+    """Fetch a linked player's store ahead of their visit (called by the background keepalive)."""
+    await cn_store.warm_names()
+    await _sections(session, "")
+
+
 class TencentPlatform(Platform):
     async def daily(self, session: SessionData, token: str, preview: bool) -> DailyStoreResponse:
         sections = await _sections(session, token)
