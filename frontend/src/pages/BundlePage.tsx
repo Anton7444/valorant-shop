@@ -8,6 +8,11 @@ import { BundleSkeleton } from '../components/Skeletons';
 import BundleCard from '../components/BundleCard';
 import SearchInput from '../components/SearchInput';
 import RetryImage from '../components/RetryImage';
+import CnBundles from '../components/CnBundles';
+import GameToggle from '../components/GameToggle';
+import { useAuth } from '../hooks/useAuth';
+import { isTencentId } from '../utils/platform';
+import { useTencentGame } from '../utils/tencentGame';
 import { useLanguage } from '../context/useLanguage';
 import { localizedName } from '../context/languageNames';
 
@@ -63,7 +68,13 @@ export default function BundlePage() {
   const tr = useText();
   const { language, localizedNames } = useLanguage();
   const [searchParams] = useSearchParams();
-  const [tab, setTab] = useState<Tab>(searchParams.get('tab') === 'history' ? 'history' : 'featured');
+  const [chosenTab, setTab] = useState<Tab>(searchParams.get('tab') === 'history' ? 'history' : 'featured');
+  // Tencent accounts see their own shop's bundles here, for either game. The history is PC data only.
+  const { state } = useAuth();
+  const cn = isTencentId(state.puuid);
+  const [game, setGame] = useTencentGame();
+  const mobile = cn && game === 'mobile';
+  const tab: Tab = mobile ? 'featured' : chosenTab;
   const [showOther, setShowOther] = useState(false);
   const [bundles, setBundles] = useState<Bundle[]>([]);
   const [loading, setLoading] = useState(true);
@@ -111,7 +122,8 @@ export default function BundlePage() {
       <main id="main" className="mx-auto max-w-6xl px-4 py-10">
         <div className="mb-6 flex flex-wrap items-center gap-3">
           <h2 className="font-display text-xl uppercase tracking-[0.18em] text-text-primary">{label('Bundles', '組合包', '套装')}</h2>
-          <div className="flex gap-2" role="tablist">
+          {cn && <GameToggle game={game} onChange={setGame} />}
+          <div className={`flex gap-2 ${mobile ? 'hidden' : ''}`} role="tablist">
             {([['featured', label('On sale now', '當前上架', '当前上架')], ['history', label('All bundles', '歷史組合包', '历史套装')]] as const).map(([id, text]) => (
               <button
                 key={id}
@@ -129,7 +141,9 @@ export default function BundlePage() {
           </div>
         </div>
 
-        {tab === 'featured' ? (
+        {tab === 'featured' && cn ? (
+          <CnBundles key={game} game={game} />
+        ) : tab === 'featured' ? (
           loading ? (
             <BundleSkeleton />
           ) : error ? (

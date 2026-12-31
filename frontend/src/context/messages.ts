@@ -108,7 +108,6 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "That Riot login has expired. Sign in again and paste the new address.": ["這次 Riot 登入已過期，請重新登入並貼上新的網址。", "这次 Riot 登录已过期，请重新登录并粘贴新的网址。"],
   "无畏点券": ["無畏點券", "无畏点券"],
   "源晶点数": ["源晶點數", "源晶点数"],
-  "Bundle store": ["禮包商店", "礼包商店"],
   "Player cards": ["玩家卡面", "玩家卡面"],
   "Sprays": ["噴漆", "喷漆"],
   "Charms": ["掛飾", "挂饰"],
