@@ -110,6 +110,8 @@ export const messages: Readonly<Record<string, readonly [string, string]>> = {
   "源晶点数": ["源晶點數", "源晶点数"],
   "Copy error details": ["複製錯誤內容", "复制错误内容"],
   "Reload page": ["重新載入頁面", "重新加载页面"],
+  "The site was updated. Reloading…": ["網站已更新，正在重新載入…", "网站已更新，正在重新加载…"],
+  "Last error on this device": ["這台裝置上次的錯誤", "此设备上次的错误"],
   "Player cards": ["玩家卡面", "玩家卡面"],
   "Sprays": ["噴漆", "喷漆"],
   "Charms": ["掛飾", "挂饰"],
