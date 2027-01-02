@@ -80,3 +80,17 @@ export const matchMap = catalog([
   ['ee613ee9-28b7-4beb-9666-08db13bb2244', '靶场', '訓練場', 'The Range'],
   ['5914d1e0-40c4-cfdd-6b88-eba06347686c', '靶场', '訓練場', 'The Range'],
 ]);
+
+// Maps only the mobile game has. There is no scenery art for them, just Tencent's top-down map.
+const MOBILE_MAPS: Record<string, { tw: string; id: number }> = {
+  '古寨': { tw: '古寨', id: 113 },
+  '沙镇': { tw: '沙鎮', id: 114 },
+};
+
+export function mobileMap(name: string, locale: ShopLanguage) {
+  const map = MOBILE_MAPS[name.trim()];
+  return map && {
+    name: locale === 'zh-TW' ? map.tw : name.trim(),
+    image: `https://game.gtimg.cn/images/codev/codevzlk2/minimap/${map.id}.png`,
+  };
+}

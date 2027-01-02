@@ -1,6 +1,6 @@
 import AgentPortrait from '../../components/AgentPortrait';
 import { tencentBoard, type ScoreRow } from '../../utils/scoreboard';
-import { matchAgent, matchMap } from '../../utils/matchAssets';
+import { matchAgent, matchMap, mobileMap } from '../../utils/matchAssets';
 import { useText, type Translate } from '../../context/useText';
 import { normalizeQueue } from '../../context/translate';
 import { useEffect, useState } from 'react';
@@ -261,7 +261,8 @@ export default function MatchRow({ match, index, board, onLoaded }: {
   const hero = cn ? matchAgent(match.agent_name, match.agent_uuid) : undefined;
   const map = cn ? matchMap(match.map_name, match.map_uuid) : undefined;
   const agent = hero?.names[tr.locale] ?? localizedName(match.agent_uuid ?? '', match.agent_name, localizedNames);
-  const mapName = map?.names[tr.locale] ?? localizedName(match.map_uuid ?? '', match.map_name, localizedNames);
+  const phoneMap = cn ? mobileMap(match.map_name, tr.locale) : undefined;
+  const mapName = phoneMap?.name ?? map?.names[tr.locale] ?? localizedName(match.map_uuid ?? '', match.map_name, localizedNames);
   const title = [mapName, agent].filter((s) => s && !/^(unknown|未知)$/i.test(s)).join(' · ');
   const rr = normalizeQueue(match.queue).toLowerCase() === 'competitive' ? match.rr_change : null;
   const mapId = map?.uuid ?? match.map_uuid;
@@ -300,9 +301,9 @@ export default function MatchRow({ match, index, board, onLoaded }: {
         aria-expanded={expandable ? open : undefined}
         className="no-press relative isolate flex w-full items-center gap-2 overflow-hidden p-2.5 text-left sm:gap-4 sm:p-3"
       >
-        {mapArt && (
+        {(mapArt || phoneMap) && (
           <span aria-hidden="true" className="pointer-events-none absolute inset-0 -z-10">
-            <img src={cn ? api.thumb(mapArt) : mapArt} loading="lazy" decoding="async" fetchPriority="low" alt="" className="h-full w-full object-cover" style={{ opacity: artBrightness / 100 }} onError={(event) => { event.currentTarget.hidden = true; }} />
+            <img src={phoneMap?.image ?? (cn ? api.thumb(mapArt!) : mapArt!)} referrerPolicy={phoneMap ? 'no-referrer' : undefined} loading="lazy" decoding="async" fetchPriority="low" alt="" className={`h-full w-full ${phoneMap ? 'object-contain' : 'object-cover'}`} style={{ opacity: artBrightness / 100 }} onError={(event) => { event.currentTarget.hidden = true; }} />
             <span className="absolute inset-0 bg-[linear-gradient(90deg,#0b1521eb_0%,#0b1521bc_28%,#0b152152_53%,#0b1521d9_78%,#0b1521f2_100%)] max-sm:bg-black/35" />
           </span>
         )}
