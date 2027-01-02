@@ -1,3 +1,4 @@
+import { clearLastError, readLastError } from '../utils/lastError';
 import { useText } from '../context/useText';
 import Wishlist from '../components/Wishlist';
 import { useEffect, useRef, useState } from 'react';
@@ -110,6 +111,23 @@ function CommitRow({ label, commit, date, subject }: { label: string; commit: st
 // The site's first commit. A fixed date, so deploys and server restarts never reset the counter.
 const SITE_LAUNCHED_AT = Date.parse('2026-09-18T17:30:20+10:00');
 
+/** The last crash on this device, if any, so it can be copied and reported. */
+function LastError() {
+  const tr = useText();
+  const [report, setReport] = useState(readLastError);
+  if (!report) return null;
+  return (
+    <details className="mt-3 text-xs text-text-secondary">
+      <summary className="cursor-pointer text-accent-red">{tr('Last error on this device')}</summary>
+      <pre className="mt-2 max-h-60 overflow-auto whitespace-pre-wrap break-all rounded border border-border bg-bg-card p-3 text-[11px]">{report}</pre>
+      <div className="mt-2 flex gap-4 text-accent-teal">
+        <button type="button" className="underline" onClick={() => void navigator.clipboard?.writeText(report)}>{tr('Copy error details')}</button>
+        <button type="button" className="underline" onClick={() => { clearLastError(); setReport(null); }}>{tr('Clear')}</button>
+      </div>
+    </details>
+  );
+}
+
 function SiteUptime() {
   const tr = useText();
   const [now, setNow] = useState(() => Date.now());
@@ -184,6 +202,7 @@ function AboutSection({ admin }: { admin: boolean }) {
             : tr('The website and the server are on different commits (one of them has not finished updating yet).')}
         </p>
       )}
+      <LastError />
       <SiteUptime />
       <p className="mt-3 text-xs text-text-secondary/70">
         {tr('Source code:')} <a href={REPO_URL} target="_blank" rel="noreferrer" className="underline-offset-2 hover:text-accent-red hover:underline">github.com/Anton7444/valorant-shop</a>

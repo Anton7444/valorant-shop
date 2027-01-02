@@ -1,21 +1,19 @@
 import { LanguageContext } from '../context/languageContextDef';
 import { translations } from '../context/translate';
+import { saveLastError } from '../utils/lastError';
 import { Component, type ErrorInfo, type ReactNode } from 'react';
 
 /** A page that was open while the site was updated asks for files that no longer exist. */
 const STALE_BUILD = /dynamically imported module|Importing a module script failed|ChunkLoadError|Unable to preload|MIME type/i;
 const RELOADED_AT = 'reloaded-for-update';
 
-/** Reload to pick up the new version, but never in a loop. */
-function reloadForUpdate(): boolean {
+/** A reload picks up the new version, but must never happen in a loop. */
+function mayReload(): boolean {
   try {
-    if (Date.now() - Number(sessionStorage.getItem(RELOADED_AT) ?? 0) < 30_000) return false;
-    sessionStorage.setItem(RELOADED_AT, String(Date.now()));
+    return Date.now() - Number(sessionStorage.getItem(RELOADED_AT) ?? 0) >= 30_000;
   } catch {
     return false;
   }
-  window.location.reload();
-  return true;
 }
 
 /** What to send when reporting a problem. The path only: a login address can carry tokens. */
@@ -36,6 +34,8 @@ interface Props {
 interface State {
   hasError: boolean;
   error: Error | null;
+  /** A reload is on its way: say so instead of flashing the error screen for a split second. */
+  reloading?: boolean;
 }
 
 export default class ErrorBoundary extends Component<Props, State> {
@@ -45,12 +45,20 @@ export default class ErrorBoundary extends Component<Props, State> {
   }
 
   static getDerivedStateFromError(error: Error): State {
-    return { hasError: true, error };
+    return { hasError: true, error, reloading: STALE_BUILD.test(error.message) && mayReload() };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo) {
     console.error('ErrorBoundary caught:', error, info.componentStack);
-    if (STALE_BUILD.test(error.message)) reloadForUpdate();
+    saveLastError(report(error));
+    if (this.state.reloading) {
+      try {
+        sessionStorage.setItem(RELOADED_AT, String(Date.now()));
+      } catch {
+        return;
+      }
+      window.location.reload();
+    }
   }
 
   static contextType = LanguageContext;
@@ -58,6 +66,13 @@ export default class ErrorBoundary extends Component<Props, State> {
 
   render() {
     const tr = translations[this.context?.language ?? 'en-US'];
+    if (this.state.reloading) {
+      return (
+        <div className="flex min-h-svh items-center justify-center bg-bg-primary px-4">
+          <p role="status" className="text-sm text-text-secondary">{tr('The site was updated. Reloading…')}</p>
+        </div>
+      );
+    }
     if (this.state.hasError) {
       return (
         <div className="flex min-h-svh items-center justify-center bg-bg-primary px-4">
