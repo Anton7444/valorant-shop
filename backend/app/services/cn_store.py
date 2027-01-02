@@ -1133,6 +1133,9 @@ _AGENT_ROLES = {"决斗": "Duelist", "先锋": "Initiator", "控场": "Controlle
 _COLLECTIONS = ("card", "spray", "charm", "totem", "title")
 
 
+_GUN_TYPOS = {"Guradian": "Guardian"}
+
+
 def _owned(item: dict) -> bool:
     return str(item.get("lock_status")) == "0"
 
@@ -1227,7 +1230,9 @@ async def get_inventory(cookies: dict[str, str], game: str = "pc") -> InventoryR
             {"goods_name": item["name"], "goods_pic": _picture(item), "goods_id": str(item.get("id") or "")}, idx
         )
         # The English gun name is what the site can translate; Tencent's Chinese ones differ.
-        weapon = str(item.get("gun_e_name") or item.get("gun_name") or "")
+        # Prefer the game data's name for the matched skin: Tencent's own has typos ("Guradian").
+        english = str(item.get("gun_e_name") or "")
+        weapon = asset_cache.get_skin_weapon(offer.uuid) or _GUN_TYPOS.get(english, english) or str(item.get("gun_name") or "")
         skins.setdefault(offer.uuid, OwnedSkin(**offer.model_dump(), weapon=weapon))
 
     collections = []
